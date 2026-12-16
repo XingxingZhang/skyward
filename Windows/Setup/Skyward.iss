@@ -31,7 +31,7 @@ SolidCompression=no
 RestartApplications=no
 
 [Languages]
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
 WelcomeLabel1=欢迎安装凌空 SKYWARD II

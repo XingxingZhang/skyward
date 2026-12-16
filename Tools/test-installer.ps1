@@ -1,6 +1,6 @@
 # Run on a fresh GitHub-hosted Windows runner, never over a player's installation.
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:HOSTED_RUNNER -ne 'github-hosted') {
     throw 'Installer tests require a disposable GitHub-hosted runner.'
 }
 $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()

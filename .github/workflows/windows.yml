@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Set up Godot 4.6.1 Standard
@@ -44,10 +44,7 @@ jobs:
         shell: pwsh
         run: |
           ./Tools/build-windows.ps1 -Editor "$env:RUNNER_TEMP/godot/Godot_v4.6.1-stable_win64_console.exe"
-      - name: Test installer and upgrade on x64
-        shell: pwsh
-        run: ./Tools/test-installer.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: skyward-windows
           path: |
@@ -56,14 +53,40 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: Tools
+      - uses: actions/download-artifact@v7
+        with:
+          name: skyward-windows
+          path: dist
+      - name: Check native executable, shortcuts, updates and saves
+        shell: pwsh
+        env:
+          HOSTED_RUNNER: ${{ runner.environment }}
+        run: |
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          Expand-Archive "dist/Skyward-Windows-$arch.zip" "dist/$arch"
+          ./Tools/test-installer.ps1
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: install
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: skyward-windows
           path: dist
