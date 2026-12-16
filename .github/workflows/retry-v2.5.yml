@@ -23,11 +23,11 @@ jobs:
             '.digest == $digest and .workflow_run.id == 49723075263 and .workflow_run.head_sha == "e8596e0fe5b9cd0de18d2513fd9fa6124e2c2168"'
           for job in 153181033459 153171856929; do
             gh api "$api/jobs/$job" | jq -e '.conclusion == "success"'
-            gh api "$api/jobs/$job/logs" > "$job.log"
-            grep -F "SHA256 digest of downloaded artifact is $digest" "$job.log"
+            gh api "$api/jobs/$job/logs" --allow-escape-sequences > "$job.log"
+            grep -Fq "SHA256 digest of downloaded artifact is $digest" "$job.log"
           done
-          grep -F 'Passed install, upgrade, launch, uninstall and save checks for X64' 153181033459.log
-          grep -F 'Passed install, upgrade, launch, uninstall and save checks for Arm64' 153171856929.log
+          grep -Fq 'Passed install, upgrade, launch, uninstall and save checks for X64' 153181033459.log
+          grep -Fq 'Passed install, upgrade, launch, uninstall and save checks for Arm64' 153171856929.log
       - uses: actions/download-artifact@v7
         with:
           name: skyward-windows
