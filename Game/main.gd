@@ -1,0 +1,804 @@
+extends Node3D
+const P=preload("res://parts.gd")
+const Departure=preload("res://departure.gd")
+var departure
+var runway_start=true
+var records=[0.,0.]
+const World=preload("res://world.gd")
+const Cockpit=preload("res://cockpit.gd")
+const UI=preload("res://interface.gd")
+const Vapor=preload("res://vapor.gd")
+var vapor
+const Highlights=preload("res://highlights.gd")
+var reel
+const Homecoming=preload("res://homecoming.gd")
+var victory
+const Arcade=preload("res://arcade.gd")
+const names=["J-20","J-35A","J-16","F-22","F-14","F-18","F-35","Su-57","X-9"]
+const nick=["威龙","苍鹰","潜龙","猛禽","雄猫","大黄蜂","闪电 II","苏霍伊","朱雀"]
+const english=["MIGHTY DRAGON","GYRFALCON","HIDDEN DRAGON","RAPTOR","TOMCAT","HORNET","LIGHTNING II","FELON","FIREBIRD"]
+const agility=[1.,1.12,.88,1.16,.86,1.2,1.04,1.25,1.17]
+const pace=[1.07,.97,1.04,1.06,1.08,.94,.92,1.02,1.10]
+const views=["跟随视角","远景视角","立体座舱","无遮挡","翼尖视角","环绕镜头"]
+const modes=["自由飞行","穿环挑战","空中对战"]
+const styles=["晴空","黄昏","夜航","雷雨"]
+const maps=["碧海群岛","雪岭峡湾"]
+const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵"]
+const levels=["流畅","均衡","精细"]
+var world
+var camera
+var jet
+var cockpit
+var ui
+var game
+var selected=0
+var mode=0
+var style=0
+var region=0
+var paint=0
+var quality=1
+var sound=true
+var state="menu"
+var dialog=""
+var result=""
+var view=0
+var drag=false
+var auto_spin=false
+var az=-2.33
+var elevation=.18
+var zoom=1.
+var around=.62
+var look=Vector2.ZERO
+var stick=Vector2.ZERO
+var pos=Vector3(0,620,6660)
+var speed=360.
+var thrust=.56
+var pitch=0.
+var yaw=0.
+var bank=0.
+var turn=0.
+var elapsed=0.
+var gate=0
+var boost=0.
+var sweep=0.
+var fold=false
+var roll_angle=0.
+var roll=0
+var spin_time=0.
+var stunt=""
+var stunt_t=0.
+var slow=0.
+var time_scale=1.
+var rest=[0.,0.]
+var leaf_roll=0.
+var leaf_yaw=0.
+var lift=0.
+var arrival=0.
+var ready_jet=false
+var clock=0.
+var crew=[]
+var best=0.
+var voice
+var cue
+var notice=""
+var notice_time=0.
+var mouse_last=Vector2.ZERO
+var opt=ConfigFile.new()
+
+
+func _ready():
+ if not "--tour" in OS.get_cmdline_user_args() and not "--test" in OS.get_cmdline_user_args() and not "--shots" in OS.get_cmdline_user_args():opt.load("user://pilot.cfg")
+ runway_start=opt.get_value("game","runway_start",true)
+ records=[opt.get_value("game","best",0.),opt.get_value("game","runway_best",0.)]
+ best=records[int(runway_start)]
+ victory=Homecoming.new()
+ add_child(victory)
+ victory.init(self)
+ selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
+ paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
+ quality=clampi(opt.get_value("game","quality",1),0,2)
+ sound=opt.get_value("game","sound",true)
+ world=World.new()
+ add_child(world)
+ camera=Camera3D.new()
+ add_child(camera)
+ camera.near=.1
+ camera.far=36000
+ camera.current=true
+ reel=Highlights.new()
+ add_child(reel)
+ vapor=Vapor.new()
+ add_child(vapor)
+ reel.init(self)
+ game=Arcade.new()
+ add_child(game)
+ game.init(self)
+ ui=UI.new()
+ ui.sim=self
+ var layer=CanvasLayer.new()
+ add_child(layer)
+ layer.add_child(ui)
+ ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ make_audio()
+ departure=Departure.new()
+ world.island.add_child(departure)
+ departure.build(self)
+ choose(selected)
+ apply_quality()
+ update_port()
+ if "--tour" in OS.get_cmdline_user_args() or OS.has_feature("editor") and "--shots" in OS.get_cmdline_user_args():
+  arrival=0.
+  screenshots()
+
+func save_options():
+ if "--tour" in OS.get_cmdline_user_args() or OS.has_feature("editor") and ("--shots" in OS.get_cmdline_user_args() or "--test" in OS.get_cmdline_user_args()):return
+ records[int(runway_start)]=best
+ opt.set_value("game","best",records[0])
+ opt.set_value("game","runway_best",records[1])
+ opt.set_value("game","runway_start",runway_start)
+ opt.set_value("game","quality",quality)
+ opt.set_value("game","plane",selected)
+ opt.set_value("game","paint",paint)
+ victory.store()
+ opt.set_value("game","sound",sound)
+ opt.save("user://pilot.cfg")
+
+func apply_quality():
+ get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
+ get_viewport().scaling_3d_scale=[.76,1.,1.][quality]
+ world.sun.shadow_enabled=state=="menu" and quality!=0
+
+func heading():return posmod(roundi(rad_to_deg(yaw)),360)
+func stamp(t):return "%02d:%02d.%01d"%[int(t/60.),int(t)%60,int(t*10)%10]
+func show_note(msg,duration=1.6):
+ notice=msg
+ notice_time=duration
+
+func make_audio():
+ voice=AudioStreamPlayer.new()
+ cue=AudioStreamPlayer.new()
+ add_child(voice)
+ add_child(cue)
+ var wave=AudioStreamWAV.new()
+ wave.format=AudioStreamWAV.FORMAT_16_BITS
+ wave.mix_rate=22050
+ wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
+ wave.loop_end=44100
+ var samples=PackedByteArray()
+ samples.resize(88200)
+ var old=0.
+ for i in 44100:
+  old=lerpf(old,randf_range(-1.,1.),.16)
+  var v=old+.053*sin(TAU*119*i/22050.)+.08*sin(TAU*63*i/22050.)
+  samples.encode_s16(i*2,int(v*21000))
+ wave.data=samples
+ voice.stream=wave
+ voice.volume_db=-80.
+ if DisplayServer.get_name()!="headless":voice.play()
+
+func beep(freq=620.,duration=.14,finish=0.):
+ if not sound or DisplayServer.get_name()=='headless':return
+ var wave=AudioStreamWAV.new()
+ wave.format=AudioStreamWAV.FORMAT_16_BITS
+ wave.mix_rate=22050
+ var samples=PackedByteArray()
+ var n=int(22050*duration)
+ samples.resize(n*2)
+ var phase=0.
+ for i in n:
+  var v=float(i)/n
+  phase+=TAU*lerpf(freq,finish if finish>0 else freq,v)/22050.
+  samples.encode_s16(i*2,int(sin(phase)*6200*(1.-v)))
+ wave.data=samples
+ cue.stream=wave
+ cue.play()
+
+func fleet_size():return 9 if victory.unlocked(4) else 8
+func paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
+
+func choose(i):
+ if jet:jet.free()
+ if cockpit:cockpit.free()
+ selected=posmod(i,fleet_size())
+ jet=load("res://art/jet%d.glb"%selected).instantiate()
+ add_child(jet)
+ cockpit=Cockpit.new()
+ add_child(cockpit)
+ cockpit.build(self)
+ arrival=1. if ready_jet else 0.
+ cockpit.visible=false
+ crew.clear()
+ for child in jet.get_children():
+  if child.name.begins_with("Charm"):
+   crew.append(child)
+   child.set_meta("home",child.get_aabb().get_center())
+ jet.get_node("Gear").show()
+ jet.get_node("Burn").hide()
+ fold=false
+ sweep=0.
+ set_finish()
+ update_pods()
+ build_flame()
+ ready_jet=true
+
+func build_flame():
+ var g=jet.get_node("Burn")
+ var bounds=g.get_aabb()
+ var center=bounds.get_center()
+ for side in ([-1,1] if selected!=6 else [0]):
+  var x=0. if side==0 else side*(bounds.size.x*.5-.46)
+  var root=P.node(g,Vector3(x,center.y,center.z))
+  var glow=P.mat("ffba63",0,.34,3.)
+  var flare=P.mat("68bffe",.12,.25,1.2)
+  flare.albedo_color=Color(.25,.63,1.,.26)
+  flare.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  var plume=Sprite3D.new()
+  plume.texture=vapor.smoke_tex
+  plume.pixel_size=.035
+  plume.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+  plume.modulate=Color(1.,.67,.28,.82)
+  root.add_child(plume)
+  plume.position=Vector3(0,0,.63)
+  P.cyl(root,glow,Vector3(0,0,.19),.38,.45,.29).rotation.x=PI/2
+  P.cyl(root,flare,Vector3(0,0,2),.45,4,.01).rotation.x=PI/2
+
+func set_finish():
+ var tint=[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
+ var shine=.71 if paint>=3 else .26
+ var polish=.30 if paint>=3 else .51
+ var body=jet.get_node("Body")
+ for i in body.mesh.get_surface_count():
+  var base=body.mesh.surface_get_material(i)
+  if not base:continue
+  body.set_surface_override_material(i,null)
+  if not base.albedo_texture:
+   if paint>=3 and not base.emission_enabled and base.albedo_color.v>.36:
+    var trim=base.duplicate()
+    trim.albedo_color=Color("ffc154") if paint==4 else Color("ffe7a9")
+    trim.metallic=.66
+    trim.roughness=.28
+    body.set_surface_override_material(i,trim)
+   continue
+  var m=base.duplicate()
+  m.albedo_color=tint
+  m.metallic=shine
+  m.roughness=polish
+  body.set_surface_override_material(i,m)
+ for id in ["Swing0","Swing1"]:
+  if not jet.has_node(id):continue
+  var wing=jet.get_node(id)
+  for i in wing.mesh.get_surface_count():
+   var base=wing.mesh.surface_get_material(i)
+   if base and base.albedo_texture:
+    var m=base.duplicate()
+    m.albedo_color=tint
+    m.metallic=shine
+    m.roughness=polish
+    wing.set_surface_override_material(i,m)
+
+func update_pods():
+ for i in crew.size():
+  crew[i].visible=(state=="menu" and (selected in [2,4,5] or mode==2)) or (state=="flying" and mode!=1 and i<game.ammo)
+
+func wings(dt):
+ if selected!=4:return
+ sweep=move_toward(sweep,1. if fold else 0.,dt*.8)
+ for i in 2:
+  var side=-1 if i==0 else 1
+  var root=jet.get_node("Swing%d"%i)
+  var pivot=Vector3(side*3.08,0,1.03)
+  var basis=Basis(Vector3.UP,-side*.79*sweep)
+  root.transform=Transform3D(basis,pivot-basis*pivot)
+  for j in range(i,crew.size(),2):
+   var off=crew[j].get_meta("home")-pivot
+   crew[j].position=basis*off-off
+
+func update_port():
+ var aspect=get_viewport().get_visible_rect().size.aspect()
+ var orbit=az+.16*arrival*arrival
+ var radius=maxf(19.,35./aspect)*zoom*(1.16 if selected==4 else 1.075 if selected==2 else 1.)
+ radius+=sin(elevation)*12*absf(cos(orbit))+.96*arrival
+ camera.fov=44
+ camera.near=.12
+ camera.h_offset=-radius*.047
+ camera.v_offset=-radius*(.02+.03*maxf(0,sin(elevation)))
+ camera.position=Vector3(sin(orbit)*cos(elevation)*radius,maxf(-1.85,sin(elevation)*radius),cos(orbit)*cos(elevation)*radius)
+ camera.look_at(Vector3(0,.16,-.5))
+ camera.far=36000
+
+func departing():return departure.phase!=Departure.Phase.AIR
+
+func launch():
+ reel.reset()
+ victory.cleanup()
+ ui.clean=false
+ dialog=""
+ state="flying"
+ if mode==2:victory.prepare()
+ drag=false
+ look=Vector2.ZERO
+ stick=Vector2.ZERO
+ thrust=.56
+ speed=360.
+ pos=Vector3(0,1460 if mode==2 else 620,6660)
+ elapsed=0.
+ pitch=0.
+ bank=0.
+ yaw=0.
+ turn=0.
+ roll=0
+ roll_angle=0.
+ slow=0.
+ boost=0.
+ gate=0
+ notice_time=0.
+ stunt=""
+ rest=[0.,0.]
+ time_scale=1.
+ view=2
+ world.generate(region)
+ world.set_view(true,style)
+ jet.get_node("Gear").hide()
+ jet.get_node("Burn").show()
+ departure.begin(runway_start)
+ if runway_start:
+  game.clear()
+  game.ammo=crew.size()
+  game.warn=0.
+  game.incoming=0.
+  game.count=0
+ else:game.reset()
+ update_pods()
+ camera.h_offset=0.
+ camera.v_offset=0.
+ set_view(2)
+ update_flight(0.)
+ save_options()
+ beep(475,.2,870)
+
+func hangar():
+ reel.reset()
+ victory.cleanup()
+ dialog=""
+ state="menu"
+ drag=false
+ game.clear()
+ departure.clear()
+ vapor.reset()
+ jet.global_transform=Transform3D.IDENTITY
+ jet.get_node("Gear").show()
+ jet.get_node("Burn").hide()
+ jet.show()
+ cockpit.hide()
+ update_pods()
+ world.set_view(false,style if style else 1)
+ apply_quality()
+ update_port()
+ save_options()
+
+func set_view(i):
+ view=posmod(i,6)
+ look=Vector2.ZERO
+ around=.75
+ camera.near=.035 if view==2 else .18
+ if elapsed>.05:show_note(views[view],1.)
+
+func finish(msg):
+ if mode==2 and not victory.active:
+  victory.loss()
+  if not departing():reel.capture(true)
+ dialog="end"
+ result=msg
+ if mode==1 and gate==12 and (best<=0 or elapsed<best):
+  best=elapsed
+  save_options()
+ beep(210,.42,76)
+ if mode==2 and not departing() and not victory.active:
+  reel.select_clips()
+  reel.start()
+
+func action(key):
+ match key:
+  "departure":
+   runway_start=not runway_start
+   best=records[int(runway_start)]
+   save_options()
+  "start":launch()
+  "back":hangar()
+  "resume":dialog=""
+  "help":dialog="help"
+  "dismiss":dialog="pause" if state=="flying" else ""
+  "pause":dialog="pause";drag=false;stick=Vector2.ZERO
+  "sound":
+   sound=not sound
+   if not sound:cue.stop()
+   if reel.active:reel.audio()
+   else:victory.audio()
+   save_options()
+  "full":
+   var win=get_window()
+   win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+  "spin":auto_spin=not auto_spin
+  "reset":az=-2.33;elevation=.18;zoom=1.;auto_spin=false
+  "quality":quality=(quality+1)%3;apply_quality();save_options()
+  "paint":paint=(paint+1)%paint_count();set_finish();save_options()
+  "honors":dialog="honors"
+  "skip":dialog="";victory.skip()
+  "continue":reel.reset();victory.continue_free()
+  "replay":reel.start()
+  "reel_exit":reel.leave()
+  "reel_pause":reel.control(KEY_SPACE)
+  "reel_next":reel.control(KEY_RIGHT)
+  "reel_prev":reel.control(KEY_LEFT)
+  "style":style=(style+1)%4;world.set_view(false,style)
+  "map":region=1-region
+  "view":set_view(view+1)
+  "sweep":fold=not fold
+  "cobra":start_stunt("眼镜蛇")
+  "leaf":start_stunt("落叶飘")
+  "left":start_roll(1)
+  "right":start_roll(-1)
+  _:
+   if key.begins_with("pick"):choose(int(key.trim_prefix("pick")))
+   if key.begins_with("mode"):mode=int(key.trim_prefix("mode"));update_pods()
+ if not key in ["start","left","right","cobra","leaf"]:beep(600,.07)
+
+func _input(e):
+ if not ready_jet:return
+ if e is InputEventKey and e.pressed and not e.echo:
+  var k=e.keycode
+  if k==KEY_F11:action("full");return
+  if k==KEY_M:action("sound");return
+  if reel.active:
+   reel.control(k)
+   return
+  if k==KEY_H and (victory.summary or dialog=="end") and not reel.clips.is_empty():
+   action("replay")
+   return
+  if dialog=="honors":
+   if k in [KEY_ESCAPE,KEY_ENTER,KEY_H]:dialog=""
+   return
+  if dialog!="":
+   if k==KEY_ESCAPE or k==KEY_P:action("dismiss" if dialog=="help" else "back" if dialog=="end" else "resume")
+   if k==KEY_ENTER:action("start" if dialog=="end" else "dismiss" if dialog=="help" else "resume")
+   return
+  if k==KEY_V and selected==4 and not victory.active:action("sweep")
+  if state=="menu":
+   match k:
+    KEY_LEFT:choose(selected-1)
+    KEY_RIGHT:choose(selected+1)
+    KEY_ENTER,KEY_KP_ENTER:launch()
+    KEY_T:action("departure")
+    KEY_U:action("honors")
+    KEY_H:ui.clean=not ui.clean
+    KEY_0:action("reset")
+    KEY_ESCAPE:ui.clean=false
+   return
+  if victory.active:
+   if victory.summary:
+    if k in [KEY_ENTER,KEY_KP_ENTER]:action("continue")
+    elif k==KEY_R:action("start")
+    elif k==KEY_ESCAPE:action("back")
+    return
+   if k in [KEY_ENTER,KEY_KP_ENTER]:
+    victory.skip()
+    return
+   if k in [KEY_J,KEY_G,KEY_K,KEY_L,KEY_F,KEY_B,KEY_N,KEY_R]:return
+  match k:
+   KEY_ESCAPE,KEY_P:action("pause")
+   KEY_R:launch()
+   KEY_C:if not stunt:set_view(view+1)
+   KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:if not stunt:set_view(k-KEY_1)
+   KEY_Z:start_roll(1)
+   KEY_X:start_roll(-1)
+   KEY_B:action("cobra")
+   KEY_N:action("leaf")
+   KEY_J,KEY_K,KEY_L,KEY_F,KEY_G:
+    if not departing() and mode!=1 and not stunt:game.key(k)
+ if e is InputEventMouseButton:
+  if not e.pressed:
+   drag=false
+   stick=Vector2.ZERO
+   return
+  if e.button_index==MOUSE_BUTTON_LEFT and ui.click(e.position):return
+  if dialog!="" or victory.summary or reel.active:return
+  if state=="menu" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   zoom=clampf(zoom*(.92 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.09),.56,1.6)
+  if e.button_index in [MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_LEFT]:
+   drag=true
+   auto_spin=false
+   mouse_last=e.position
+ if e is InputEventMouseMotion and drag and dialog=="":
+  if victory.summary or reel.active:return
+  if state=="menu":
+   az-=e.relative.x*.006
+   elevation=clampf(elevation+.005*e.relative.y,-.075,1.54)
+  elif e.button_mask&MOUSE_BUTTON_MASK_RIGHT or view==5:
+   if view==5:around-=e.relative.x*.008
+   else:look=(look+e.relative*.004).clamp(Vector2(-1.36,-.72),Vector2(1.36,.84))
+  else:stick=((e.position-mouse_last)/105.).limit_length()
+
+func _exit_tree():
+ if is_instance_valid(voice):voice.stop()
+ if is_instance_valid(cue):cue.stop()
+
+func _notification(what):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_jet and reel.active:
+  if not ("--test" in OS.get_cmdline_user_args() or "--tour" in OS.get_cmdline_user_args()):reel.paused=true;reel.audio()
+  return
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state=="flying" and dialog=="" and ready_jet and not (OS.has_feature("editor") and "--test" in OS.get_cmdline_user_args()) and not "--shots" in OS.get_cmdline_user_args() and not "--tour" in OS.get_cmdline_user_args():action("pause")
+
+func key(k):return float(Input.is_key_pressed(k))
+
+func start_roll(side):
+ if departing() or stunt or roll:return
+ roll=side
+ spin_time=0.
+ victory.special_roll()
+ beep(345,.4,95)
+
+func start_stunt(kind):
+ var j=0 if kind=="眼镜蛇" else 1
+ if victory.active or departing() or stunt or roll or rest[j]>0:return
+ stunt=kind
+ stunt_t=0.
+ beep(597,.52,88)
+
+func animate_stunt(dt):
+ for i in 2:rest[i]=maxf(0.,rest[i]-dt)
+ slow=0.
+ time_scale=1.
+ leaf_roll=0.
+ leaf_yaw=0.
+ lift=0.
+ if not stunt:return
+ var leaf=stunt=="落叶飘"
+ stunt_t+=dt/(6. if leaf else 4.6)
+ var t=stunt_t
+ if t>=1.:
+  rest[1 if leaf else 0]=7.
+  stunt=""
+  return
+ slow=smoothstep(0.,.20,t)*(1.-smoothstep(.79,1.,t))
+ if leaf:
+  var ph=TAU*(t-.10)*2.5
+  leaf_roll=sin(ph)*.97*slow
+  leaf_yaw=slow*(.22*sin(ph)-.49*cos(ph))
+  lift=slow*(.38+.22*cos(2*ph-.53))
+  time_scale=1.-slow*(.51+.17*sin(ph)*sin(ph))
+ else:
+  lift=1.98*smoothstep(.035,.48,t)*(1.-smoothstep(.54,.92,t))
+  leaf_roll=.24*slow
+  time_scale=1.-.84*slow
+
+func update_flight(delta):
+ if reel.active:
+  reel.update(delta)
+  return
+ animate_stunt(delta)
+ var dt=victory.advance(delta) if victory.active else delta*time_scale
+ var ag=agility[selected]
+ if not departing() and not victory.active:elapsed+=dt
+ notice_time-=dt
+ if not drag:look=look.lerp(Vector2.ZERO,1.-exp(-5.*dt))
+ thrust=clampf(thrust+(key(KEY_W)-key(KEY_S))*dt*.38,0.,1.)
+ boost=lerpf(boost,key(KEY_SHIFT) if not departing() else 0.,1.-exp(-4.5*dt))
+ if departing() and key(KEY_SHIFT):thrust=move_toward(thrust,1.,dt*.78)
+ var cruise=125+420*thrust*pace[selected]
+ var ideal=lerpf(cruise,780*pace[selected],boost)*(1.+.22*sweep)
+
+ var steering=clampf(maxf(key(KEY_D),key(KEY_RIGHT))-maxf(key(KEY_A),key(KEY_LEFT))+stick.x,-1,1)
+ var nose=clampf(key(KEY_DOWN)-key(KEY_UP)+stick.y,-1.,1.)
+ if victory.active:
+  ideal=minf(260.,ideal)
+  if victory.summary:
+   steering=0.
+   nose=0.
+   ideal=175.
+  else:
+   nose=clampf(nose,-.26,.38)
+ if departing():
+  departure.move(dt,steering,nose,key(KEY_S)>0.)
+ else:
+  departure.transition=move_toward(departure.transition,0.,dt*.32)
+  var wanted=ideal*(1.-(.89 if stunt=="落叶飘" else .74)*slow)-sin(pitch)*40
+  speed=lerpf(speed,wanted,1.-exp(-((2.5+3*slow)*(1.-.85*departure.transition))*dt))
+  normal_motion(dt,ag,steering,nose)
+ if victory.active:victory.level_out(dt)
+ render_flight(delta,dt)
+
+func normal_motion(dt,ag,steering,nose):
+ var level=stunt!="" or Input.is_key_pressed(KEY_SPACE)
+ bank=lerpf(bank,0. if level else -steering*1.21,1.-exp(-ag*4.25*dt))
+ var up=selected==4 and nose>0
+ var target=nose*(1.18-.53*sweep if up else 1.07)
+ if departure.transition>0. and not stunt:
+  target=lerpf(target,.18+clampf(nose,-1.,1.)*.12,departure.transition*departure.transition)
+ var response=(.88-.34*sweep if up else .64)*ag
+ pitch=lerpf(pitch,0. if level else target,1.-exp(-(5. if level else 1.62 if is_zero_approx(nose) else response)*dt))
+ turn=lerpf(turn,(-sin(bank)*.59+(key(KEY_E)-key(KEY_Q))*.18)*ag,1.-exp(-5*dt))
+ if victory.summary:turn=0.
+ yaw+=turn*dt
+ if roll:
+  spin_time+=dt*sqrt(ag)/1.58
+  if spin_time>=1.:
+   if key(KEY_Z if roll>0 else KEY_X):spin_time-=1.
+   else:roll=0;spin_time=0.
+  roll_angle=roll*(spin_time*TAU-.72*sin(spin_time*TAU))
+ var straight=Basis.from_euler(Vector3(pitch,-yaw,0))
+ pos-=straight.z*speed*dt
+ if stunt=="落叶飘":
+  var ph=TAU*(stunt_t-.10)*2.5
+  pos+=straight.x*slow*53*cos(ph)*dt
+  pos.y-=slow*(31+15*cos(ph*2))*dt
+ pos.y=minf(pos.y,8500.)
+
+func render_flight(delta,dt):
+ jet.transform=Transform3D(Basis.from_euler(Vector3(pitch+lift,-yaw+leaf_yaw,bank+roll_angle+leaf_roll)),pos)
+ for fire in jet.get_node("Burn").get_children():fire.scale.z=(.28+thrust*.58+boost*.91+slow*.41)*(.98+.035*sin(elapsed*48))
+ var first=view in [2,3]
+ jet.visible=not first
+ cockpit.visible=first and view==2
+ if first:
+  camera.transform=jet.transform
+  camera.rotate_object_local(Vector3.UP,-look.x)
+  camera.rotate_object_local(Vector3.RIGHT,-look.y)
+  var ground=1.-smoothstep(0.,46.,pos.y-Departure.DECK-2.)
+  camera.fov=(78 if view==2 else 70)+4*boost
+  if departing():
+   camera.position+=jet.basis*Vector3(0,ground*.046+.012*departure.rumble*sin(clock*91.),0.)
+   camera.rotate_object_local(Vector3.RIGHT,-.038*ground)
+  camera.near=.028
+  if view==2:
+   cockpit.transform=jet.transform
+   camera.rotate_object_local(Vector3.RIGHT,-.067)
+   camera.position+=jet.basis*Vector3(turn*.04,sin(elapsed*5)*.002,-boost*.026)
+   cockpit.update()
+ else:
+  camera.near=.16
+  var follow=Basis.from_euler(Vector3(pitch*.86,-yaw,bank*.21))
+  var d=46. if view==1 else 29.
+  var a=0.
+  var high=.32 if view==1 else .252
+  if departing() and view==0:high-=.092*(1.-smoothstep(0.,28.,departure.height))
+  var aim=follow.y*d*(.084 if departing() and view==0 else .106)
+  if view==4 and not stunt:
+   camera.position=pos+jet.basis*Vector3(-8.,1.4,5.)
+   camera.look_at(pos-jet.basis.z*5.,jet.basis.y)
+  else:
+   if stunt:
+    var t=stunt_t
+    a=slow*(.87*cos(PI*t)+.12*sin(4*PI*t)) if stunt=="落叶飘" else -slow*(.77+.73*t)
+    high=lerpf(high,.49+.36*sin(t*PI) if stunt=="落叶飘" else .23+.12*cos(t*TAU),slow)
+    d=lerpf(d,39.,slow)
+    aim*=1.-slow
+   elif view==5:
+    if not drag:around+=dt*.32
+    a=around
+    aim=Vector3.ZERO
+   else:
+    a=-look.x
+    high+=look.y
+   camera.position=pos+(follow.z.rotated(Vector3.UP,a)+follow.y*high)*d
+   camera.position.y=maxf(camera.position.y,maxf(world.floor_y(camera.position),departure.floor_at(camera.position))+2.)
+   camera.look_at(pos+aim,follow.y)
+   if stunt:camera.rotate_z(-leaf_roll*.09 if stunt=="落叶飘" else .18*slow)
+  camera.fov=lerpf(62.+maxf(speed-320.,0.)*.018+6*boost,47.,slow)
+ vapor.update(self,delta)
+ world.update_world(dt,pos,gate if mode==1 and not departing() else -1)
+ if victory.active:
+  victory.after_camera(dt)
+  return
+ if departing():return
+ if pos.y<=maxf(world.floor_y(pos),departure.floor_at(pos))+3:finish("飞机触地");return
+ if mode==1:
+  var g=world.gates[gate].to_local(pos)
+  if absf(g.z)<maxf(15,speed*dt) and Vector2(g.x,g.y).length()<154:
+   gate+=1
+   beep(710+gate*28,.21)
+   show_note("通过第 %d 环"%gate,1.)
+   if gate==12:finish("穿环完成")
+ else:
+  game.tick(dt)
+  if mode==2 and dialog=="" and not victory.active and not reel.active:
+   reel.capture()
+   if game.count==9:
+    reel.select_clips()
+    victory.begin(game.last_burst)
+    reel.start()
+
+func _process(delta):
+ var dt=minf(.08,delta)
+ if reel.active:
+  reel.update(dt)
+ elif dialog=="":
+  clock+=dt
+  wings(dt)
+  if state=="menu":
+   arrival=maxf(0.,arrival-dt*2.6)
+   if auto_spin:az+=dt*.34
+   update_port()
+  else:update_flight(dt)
+ var audible=sound and state=="flying" and dialog==""
+ var engine_db=(-11. if view!=2 else -16.)+boost*4.-slow*4.
+ voice.pitch_scale=.59+speed/750.-slow*.33
+ if departing():
+  voice.pitch_scale=.49+thrust*.44+speed*.0012
+  engine_db=-26.+thrust*15.-(3. if view==2 else 0.)
+ if reel.active:
+  engine_db=-24.
+  voice.pitch_scale=.48+reel.rate*.31
+  audible=sound and not reel.paused
+ elif victory.active:
+  engine_db-=11. if not victory.summary else 6.
+  victory.audio()
+ voice.volume_db=lerpf(voice.volume_db,engine_db if audible else -80.,1.-exp(-8.*dt))
+ var wheels=departure.wheel_sound
+ wheels.pitch_scale=.36+minf(speed,166.)*.003
+ wheels.volume_db=lerpf(wheels.volume_db,-25.+departure.rumble*20. if audible and departure.rumble>.01 else -80.,1.-exp(-10.*dt))
+ ui.queue_redraw()
+
+func screenshots():
+ await get_tree().process_frame
+ await get_tree().process_frame
+ var root=OS.get_environment("SKY_CAPTURE")
+ var tour="--tour" in OS.get_cmdline_user_args()
+ runway_start=false
+ for i in 11:
+  if i==1 and tour:
+   runway_start=true
+   launch()
+   print("TOUR runway start ",pos)
+   thrust=1.
+   await get_tree().create_timer(3.).timeout
+   set_view(0)
+   await get_tree().create_timer(3.8).timeout
+   stick=Vector2(0,1)
+   await get_tree().create_timer(1.5).timeout
+   stick=Vector2.ZERO
+   await get_tree().create_timer(4.5).timeout
+   print("TOUR runway airborne ",not departing()," height ",pos.y)
+   runway_start=false
+  if i==1:launch();elapsed=7.
+  if i==2:set_view(0)
+  if i==3:mode=2;launch();set_view(0)
+  if i==4:hangar();choose(4);fold=true;sweep=1.;arrival=0.;wings(0.)
+  if i==5:mode=1;region=1;style=1;launch();set_view(0)
+  if i==6:style=2;launch()
+  if i==7:hangar();choose(0);style=0;region=0;mode=0;launch();set_view(0);start_stunt("眼镜蛇");stunt_t=0. if tour else .39
+  if i==8:launch();set_view(0);start_stunt("落叶飘");stunt_t=0. if tour else .40
+  if i==9:style=3;launch();set_view(5)
+  if i==10:style=0;launch();set_view(0);start_roll(1);spin_time=0. if tour else .18
+  if tour:
+   print("TOUR ",i,"  ",state,"  ",names[selected],"  ",views[view])
+   await get_tree().create_timer(6.3 if i==8 else 5.0 if i==7 else 2.6).timeout
+  else:
+   for j in 7:await get_tree().process_frame
+  await RenderingServer.frame_post_draw
+  if OS.has_feature("editor") and root!="":get_viewport().get_texture().get_image().save_png(root+"/shot%d.png"%i)
+ if tour:
+  mode=2
+  style=1
+  launch()
+  set_view(0)
+  start_roll(1)
+  await get_tree().create_timer(2.55).timeout
+  var last=game.targets.front()
+  for e in game.targets.slice(1):e.o.hide()
+  game.targets=[last]
+  game.count=8
+  game.wave=3
+  game.pop(last)
+  await get_tree().process_frame
+  await get_tree().process_frame
+  print("TOUR highlights ",reel.clips.size())
+  while reel.active:await get_tree().process_frame
+  print("TOUR homecoming")
+  await get_tree().create_timer(15.8).timeout
+  start_roll(1)
+  await get_tree().create_timer(16.8).timeout
+  print("TOUR homecoming complete ",victory.summary)
+ get_tree().quit()
+
+
+

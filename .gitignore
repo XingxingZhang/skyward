@@ -1,0 +1,30 @@
+# Godot's local import database and editor state
+.godot/
+.import/
+.export/
+export_credentials.cfg
+*.translation
+*.pck
+*.tmp
+*.log
+Tools/Logs/
+Tools/*_patch.py
+# The playable Windows build is distributed in the versioned ZIP.
+Windows/*.exe
+Previews/shot*.png
+Previews/frames.png
+Previews/更新演示.webp
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+id_rsa*
+id_ed25519*
+pilot.cfg
+*.bak

@@ -1,0 +1,26 @@
+config_version=5
+
+[application]
+config/name="凌空 SKYWARD II"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+config/version="2.4"
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/size/min_width=840
+window/size/min_height=500
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=2
+environment/defaults/default_clear_color=Color(0.1,0.15,0.22,1)
+[physics]
+common/physics_ticks_per_second=60
+[audio]
+driver/mix_rate=44100
