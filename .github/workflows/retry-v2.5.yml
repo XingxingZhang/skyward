@@ -1,0 +1,68 @@
+name: Verify and publish v2.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retry-v2.5.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: e8596e0fe5b9cd0de18d2513fd9fa6124e2c2168
+          sparse-checkout: Tools
+      - uses: actions/download-artifact@v7
+        with:
+          name: skyward-windows
+          path: dist
+          run-id: 49723075263
+          github-token: ${{ github.token }}
+      - name: Check native executable, shortcuts, updates and saves
+        shell: pwsh
+        env:
+          HOSTED_RUNNER: ${{ runner.environment }}
+        run: |
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          Expand-Archive "dist/Skyward-Windows-$arch.zip" "dist/$arch"
+          ./Tools/test-installer.ps1
+
+  publish:
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: skyward-windows
+          path: dist
+          run-id: 49723075263
+          github-token: ${{ github.token }}
+      - name: Publish tested packages
+        env:
+          RELEASE_TAG: v2.5
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+$ ]]
+          setup="dist/Skyward-Setup-$RELEASE_TAG.exe"
+          test -s "$setup"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "凌空 SKYWARD II $RELEASE_TAG · Windows" \
+            --notes "推荐下载 Skyward-Setup-$RELEASE_TAG.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
+            "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > release.json
+          jq -e '.draft == false and (.assets | length == 3)' release.json
+          for file in "$setup" dist/Skyward-Windows-*.zip; do
+            jq -e --arg name "$(basename "$file")" --arg sha "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
+              '.assets[] | select(.name == $name and .digest == $sha) | .browser_download_url' release.json
+          done

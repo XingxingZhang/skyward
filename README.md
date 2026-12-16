@@ -2,7 +2,7 @@
 
 **凌空 SKYWARD II · v2.5** 是一款使用 Godot 4.6.1 开发的离线 3D 飞行游戏。可以在机库环绕查看飞机，从跑道起飞，进入立体座舱，在海岛与雪岭之间自由飞行、挑战计时穿环，或参加单人街机对战。
 
-[![下载 Windows 通用安装包 · v2.5](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Setup-v2.5.exe)
+Windows 通用安装包和 x64、ARM64 免安装版正在验证中。当前可下载 [v2.4 ARM64 免安装版](https://github.com/XingxingZhang/skyward/raw/main/Skyward-II-Windows-ARM64.zip)。
 
 [全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
 
@@ -10,16 +10,7 @@
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.5.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
-
-**免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。
-
-| 电脑类型 | 下载 |
-| --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-ARM64.zip) |
-
-需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
+Windows ARM64 用户可将上方的 v2.4 ZIP 完整解压后运行 `Skyward-II.exe`。要体验 v2.5，可用 Godot 4.6.1 Standard 导入 [Game/project.godot](Game/project.godot)，按 F5 运行。
 
 首次启动会根据显卡和内存选择画质。点击机库右上角的「画质」可切换流畅、均衡、精细。按 **T** 选择跑道起飞或空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
 
