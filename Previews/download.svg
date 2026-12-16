@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="298" height="52" viewBox="0 0 298 52" role="img" aria-label="下载 Windows 通用安装包">
+  <rect width="298" height="52" rx="10" fill="#ffbc41"/>
+  <g fill="none" stroke="#081424" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M29 14v15m-6-6 6 6 6-6m-15 8v5h18v-5"/>
+  </g>
+  <text x="55" y="33" fill="#081424" font-family="Segoe UI,Microsoft YaHei,sans-serif" font-size="18" font-weight="700">下载 Windows 通用安装包</text>
+</svg>

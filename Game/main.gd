@@ -808,6 +808,11 @@ func screenshots():
   start_roll(1)
   await get_tree().create_timer(16.8).timeout
   print("TOUR homecoming complete ",victory.summary)
+ # Let the audio mixer release the last playbacks before the automated exit.
+ set_process(false)
+ for player in [voice,cue,departure.wheel_sound,reel.music,victory.music,victory.radio]:
+  player.stop()
+ await get_tree().create_timer(.25).timeout
  get_tree().quit()
 
 

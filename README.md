@@ -1,18 +1,29 @@
 # skyward
 
-**凌空 SKYWARD II · v2.4** 是一款使用 Godot 4.6.1 开发的离线 3D 飞行游戏。可以在机库环绕查看飞机，从跑道起飞，进入立体座舱，在海岛与雪岭之间自由飞行、挑战计时穿环，或参加单人街机对战。
+**凌空 SKYWARD II · v2.5** 是一款使用 Godot 4.6.1 开发的离线 3D 飞行游戏。可以在机库环绕查看飞机，从跑道起飞，进入立体座舱，在海岛与雪岭之间自由飞行、挑战计时穿环，或参加单人街机对战。
 
-[下载 Windows ARM64 版](https://github.com/XingxingZhang/SkywardGodot/raw/refs/heads/main/Skyward-II-Windows-ARM64.zip) · [飞行指南](Windows/飞行指南.md) · [精彩瞬间](Previews/精彩瞬间.mp4) · [英雄归航](Previews/英雄归航.mp4)
+[![下载 Windows 通用安装包 · v2.5](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Setup-v2.5.exe)
 
-![凌空机库](Previews/机库.png)
+[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
+
+![夕阳下停在机库前的 J-16 潜龙](Previews/J-16.png)
 
 ## 开始游戏
 
-- **Windows ARM64** 用户可下载 ZIP，解压后双击 `Skyward-II.exe`，无需安装 Godot。请保留随附的许可与版权声明。
-- **其他平台** 可安装对应平台的 [Godot 4.6.1 Standard](https://godotengine.org/download/archive/4.6.1-stable/)，导入 [Game/project.godot](Game/project.godot) 后按 F5 运行。预编译包仅在 Windows ARM64 上验证过。
-- 在机库按 **T** 切换跑道起飞和空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
+**推荐安装版**　双击 `Skyward-Setup-v2.5.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
-![第一人称座舱](Previews/座舱.png)
+**免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。
+
+| 电脑类型 | 下载 |
+| --- | --- |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-ARM64.zip) |
+
+需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
+
+首次启动会根据显卡和内存选择画质。点击机库右上角的「画质」可切换流畅、均衡、精细。按 **T** 选择跑道起飞或空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
+
+![F-14 雄猫展开机翼飞越碧海群岛](Previews/F-14.png)
 
 ## 游戏特色
 
@@ -38,17 +49,20 @@
 
 ## 本机重新导出
 
-在 Godot 编辑器的「管理导出模板」中安装 4.6.1 对应模板。以下 PowerShell 示例从仓库根目录运行，需先将编辑器可执行文件加入 PATH，或将 `$editor` 改为本机路径。
+使用 Godot 4.6.1 Standard 及同版本的 Windows 导出模板、PowerShell 7 和 Inno Setup 6.5 或更新的 6.x 版本。在仓库根目录运行以下命令，将编辑器路径替换为本机的控制台版路径。
 
 ```powershell
-$editor = 'godot'
-& $editor --headless --path Game --import
-& $editor --headless --path Game --script "$PWD\Tools\qa.gd" -- --test
-& $editor --headless --path Game --export-release 'Windows ARM64'
+./Tools/build-windows.ps1 -Editor 'C:\Godot\Godot_v4.6.1-stable_win64_console.exe'
 ```
+
+脚本运行四组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+
+推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 
 导出或解压后，在程序所在目录运行 `.\Skyward-II.exe -- --tour` 可依次演示机场、不同视角、天气、特技、精彩瞬间和英雄归航，不写入玩家进度，演示结束后自动关闭。
 
 ## 资源声明
 
 [Godot 许可](Windows/GODOT-LICENSE.txt) · [第三方声明](Windows/GODOT-COPYRIGHT.txt) · [配乐、语音和天空纹理来源](Windows/飞行指南.md#来源与许可)
+
+安装程序使用 [Inno Setup](https://jrsoftware.org/) 制作。仓库随附其[简体中文语言文件](https://github.com/jrsoftware/issrc/blob/main/Files/Languages/ChineseSimplified.isl)和[许可](Windows/Setup/LICENSE-Inno.txt)。

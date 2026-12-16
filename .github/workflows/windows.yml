@@ -99,5 +99,11 @@ jobs:
           test -s "$setup"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "凌空 SKYWARD II $GITHUB_REF_NAME · Windows" \
-            --notes "推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。仅支持 64 位 Windows 10/11，Windows 10 ARM64 尚未实机验证。此版本未进行代码签名。" \
+            --notes "推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
             "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" > release.json
+          jq -e '.draft == false and (.assets | length == 3)' release.json
+          for file in "$setup" dist/Skyward-Windows-*.zip; do
+            jq -e --arg name "$(basename "$file")" --arg sha "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
+              '.assets[] | select(.name == $name and .digest == $sha) | .browser_download_url' release.json
+          done
