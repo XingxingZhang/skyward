@@ -9,7 +9,8 @@ export_credentials.cfg
 *.log
 Tools/Logs/
 Tools/*_patch.py
-# The playable Windows build is distributed in the versioned ZIP.
+# Local builds are published via GitHub Releases.
+/dist/
 Windows/*.exe
 Previews/shot*.png
 Previews/frames.png

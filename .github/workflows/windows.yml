@@ -1,0 +1,80 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Godot 4.6.1 Standard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable/Godot_v4.6.1-stable_'
+          function Get-GodotArchive($name, $sha) {
+            curl.exe -fLsS --retry 3 -o "$env:RUNNER_TEMP/$name" "$base$name"
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$env:RUNNER_TEMP/$name" -Algorithm SHA512).Hash -ne $sha) {
+              throw "Download verification failed for $name"
+            }
+          }
+          Get-GodotArchive 'win64.exe.zip' '67c63291115c66ebe7145415b5aac235e1667e417d6cd3d1975848670a1d31cbfad111c8231cb53195bb62e6e4fde951d97aaca227736a94f93dcbf8f23b1fbb'
+          Get-GodotArchive 'export_templates.tpz' 'd80001711c07973b1fd3e88077ba99644e19db7c9e52627e16f38a2937879f809f94dbd8493936fb8204908bbc57a521d41173dce5208061fe4c99772490c541'
+          Expand-Archive "$env:RUNNER_TEMP/win64.exe.zip" "$env:RUNNER_TEMP/godot"
+          $templates = "$env:APPDATA/Godot/export_templates/4.6.1.stable"
+          New-Item -ItemType Directory -Force $templates | Out-Null
+          $zip = [IO.Compression.ZipFile]::OpenRead("$env:RUNNER_TEMP/export_templates.tpz")
+          try {
+            foreach ($entry in $zip.Entries) {
+              if ($entry.FullName -match '^templates/(windows_.*\.exe|version\.txt)$') {
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$templates/$($entry.Name)", $true)
+              }
+            }
+          } finally { $zip.Dispose() }
+      - name: Test and package both architectures
+        shell: pwsh
+        run: |
+          ./Tools/build-windows.ps1 -Editor "$env:RUNNER_TEMP/godot/Godot_v4.6.1-stable_win64_console.exe"
+      - name: Test installer and upgrade on x64
+        shell: pwsh
+        run: ./Tools/test-installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyward-windows
+          path: |
+            dist/Skyward-Setup-*.exe
+            dist/Skyward-Windows-*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: skyward-windows
+          path: dist
+      - name: Publish tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+$ ]]
+          setup="dist/Skyward-Setup-$GITHUB_REF_NAME.exe"
+          test -s "$setup"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "凌空 SKYWARD II $GITHUB_REF_NAME · Windows" \
+            --notes "推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。仅支持 64 位 Windows 10/11，Windows 10 ARM64 尚未实机验证。此版本未进行代码签名。" \
+            "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip

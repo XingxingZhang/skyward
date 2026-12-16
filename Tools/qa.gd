@@ -16,6 +16,21 @@ func run():
  s=load("res://Main.tscn").instantiate()
  root.add_child(s)
  s.set_process(false)
+ var cfg=ConfigFile.new()
+ var ram=8*1024*1024*1024
+ check(s.initial_quality(cfg,"Intel(R) UHD Graphics 620",ram)==0,"integrated GPU")
+ check(s.initial_quality(cfg,"Qualcomm Adreno",ram)==1,"balanced default")
+ check(s.initial_quality(cfg,"NVIDIA GeForce RTX 4070",ram)==2,"discrete GPU")
+ check(s.initial_quality(cfg,"AMD Radeon RX 6600",ram/2)==0,"low RAM")
+ cfg.set_value("game","quality",0)
+ check(s.initial_quality(cfg,"NVIDIA GeForce RTX 4070",ram)==0,"saved quality")
+ s.quality=0
+ s.action("style")
+ check(not s.world.sun.shadow_enabled,"low quality after weather change")
+ s.style=0
+ for level in [1,2,0,1]:
+  s.action("quality")
+  check(s.quality==level and s.world.sun.shadow_enabled==(level!=0),"quality switch")
  s.runway_start=false
  s.sound=false
  for i in 8:

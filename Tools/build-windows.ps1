@@ -1,0 +1,51 @@
+#Requires -Version 7.0
+param(
+    [string]$Editor = 'godot',
+    [string]$Compiler = (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+    [switch]$PortableOnly
+)
+$ErrorActionPreference = 'Stop'
+Set-Location "$PSScriptRoot/.."
+$version = (Select-String '^config/version="(\d+\.\d+)"' Game/project.godot).Matches[0].Groups[1].Value
+$dist = (New-Item -ItemType Directory -Force dist).FullName
+function Invoke-GodotBuild {
+    param([string]$Step, [string[]]$Options)
+    $log = "$dist/$Step.log"
+    & $Editor --headless --path Game @Options *> $log
+    if ($LASTEXITCODE -ne 0 -or (Select-String '^(SCRIPT )?ERROR:' $log)) {
+        Get-Content $log
+        throw "Godot $Step failed"
+    }
+    Write-Host "$Step passed"
+}
+Invoke-GodotBuild 'import' @('--import')
+foreach ($suite in 'qa','runway_qa','reel_qa','home_qa') {
+    Invoke-GodotBuild $suite @('--script', "$PSScriptRoot/$suite.gd", '--', '--test')
+}
+
+foreach ($arch in 'x64','ARM64') {
+    $out = (New-Item -ItemType Directory -Force "$dist/$arch").FullName
+    $exe = "$out/Skyward-II.exe"
+    if (Test-Path $exe) { Remove-Item -LiteralPath $exe }
+    Invoke-GodotBuild $arch @('--export-release', "Windows $arch", $exe)
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+    try {
+        $reader.BaseStream.Position = 0x3c
+        $reader.BaseStream.Position = $reader.ReadInt32() + 4
+        $expected = if ($arch -eq 'x64') { 0x8664 } else { 0xaa64 }
+        if ($reader.ReadUInt16() -ne $expected) { throw "Wrong CPU type for $arch" }
+    } finally { $reader.Dispose() }
+    if ((Get-Item $exe).VersionInfo.FileVersion -ne "$version.0.0") {
+        throw "Check the version in Game/export_presets.cfg"
+    }
+    $files = @($exe)
+    foreach ($file in 'GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt','飞行指南.md') {
+        Copy-Item -LiteralPath "Windows/$file" -Destination $out
+        $files += "$out/$file"
+    }
+    Compress-Archive -LiteralPath $files -DestinationPath "$dist/Skyward-Windows-$arch.zip" -Force
+}
+if (!$PortableOnly) {
+    & $Compiler "/DVersion=$version" Windows/Setup/Skyward.iss
+    if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+}

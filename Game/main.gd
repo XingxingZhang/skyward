@@ -96,7 +96,7 @@ func _ready():
  victory.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
  paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
- quality=clampi(opt.get_value("game","quality",1),0,2)
+ quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
  sound=opt.get_value("game","sound",true)
  world=World.new()
  add_child(world)
@@ -142,6 +142,16 @@ func save_options():
  victory.store()
  opt.set_value("game","sound",sound)
  opt.save("user://pilot.cfg")
+
+static func initial_quality(settings:ConfigFile,adapter:String,ram:int)->int:
+ if settings.has_section_key("game","quality"):
+  return clampi(settings.get_value("game","quality"),0,2)
+ var gpu=adapter.to_lower()
+ if (ram>0 and ram<6*1024*1024*1024) or "intel(r) hd" in gpu or "uhd graphics" in gpu or "basic render" in gpu:
+  return 0
+ if "geforce rtx" in gpu or "radeon rx" in gpu:
+  return 2
+ return 1
 
 func apply_quality():
  get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
@@ -430,7 +440,7 @@ func action(key):
   "reel_pause":reel.control(KEY_SPACE)
   "reel_next":reel.control(KEY_RIGHT)
   "reel_prev":reel.control(KEY_LEFT)
-  "style":style=(style+1)%4;world.set_view(false,style)
+  "style":style=(style+1)%4;world.set_view(false,style);apply_quality()
   "map":region=1-region
   "view":set_view(view+1)
   "sweep":fold=not fold
