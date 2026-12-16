@@ -11,6 +11,9 @@ Tools/Logs/
 Tools/*_patch.py
 # Local builds are published via GitHub Releases.
 /dist/
+/Skyward-II-Windows-*.zip
+/Skyward-Windows-*.zip
+/Skyward-Setup-*.exe
 Windows/*.exe
 Previews/shot*.png
 Previews/frames.png
