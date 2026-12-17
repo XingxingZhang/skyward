@@ -38,6 +38,7 @@ var cockpit
 var ui
 var game
 var selected=0
+var preview_plane=-1
 var mode=0
 var style=0
 var region=0
@@ -102,6 +103,14 @@ func _ready():
  victory.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
  paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
+ if "--j16-preview" in OS.get_cmdline_user_args():preview_plane=2
+ elif "--j35a-preview" in OS.get_cmdline_user_args():preview_plane=1
+ elif "--j20-preview" in OS.get_cmdline_user_args():preview_plane=0
+ if preview_plane>=0:
+  selected=preview_plane
+  paint=0
+  az=-2.14
+  elevation=[.32,.39,.335][selected]
  quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
  sound=opt.get_value("game","sound",true)
  world=World.new()
@@ -407,7 +416,7 @@ func launch():
  update_pods()
  camera.h_offset=0.
  camera.v_offset=0.
- set_view(2)
+ set_view(0 if selected==preview_plane and mode==0 else 2)
  update_flight(0.)
  save_options()
  beep(475,.2,870)

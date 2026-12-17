@@ -33,6 +33,14 @@ func run():
   check(s.quality==level and s.world.sun.shadow_enabled==(level!=0),"quality switch")
  s.runway_start=false
  s.sound=false
+ # The J-16 shortcut and normal selection must show the same external artwork.
+ s.preview_plane=2
+ s.choose(2)
+ for stage in ["hangar","free flight"]:
+  if stage=="free flight":s.launch()
+  check(s.crew.size()==6 and s.crew.all(func(part):return part.is_visible_in_tree()),"J-16 preview "+stage)
+ s.hangar()
+ s.preview_plane=-1
  for i in 8:
   s.choose(i)
   check(s.jet.get_node("Body").mesh.get_surface_count()>0,"asset "+str(i))
