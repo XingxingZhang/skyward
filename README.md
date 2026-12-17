@@ -1,23 +1,38 @@
-# skyward
+# 凌空 SKYWARD II · v2.8
 
-**凌空 SKYWARD II · v2.5** 是一款使用 Godot 4.6.1 开发的离线 3D 飞行游戏。可以在机库环绕查看飞机，从跑道起飞，进入立体座舱，在海岛与雪岭之间自由飞行、挑战计时穿环，或参加单人街机对战。
+在碧海群岛和雪岭峡湾之间飞行。你可以从跑道起飞，也可以直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
-[![下载 Windows 通用安装包 · v2.5](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Setup-v2.5.exe)
+**本版更新**　歼-20、歼-35A 和歼-16 换上了用 Blender 重新制作的机身、座舱和涂装。歼-16 在机库和自由飞行中都会显示翼下外挂，试玩入口与常规启动的外观一致。
+
+[![下载 Windows 通用安装包 · v2.8](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Setup-v2.8.exe)
 
 [全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
 
-![夕阳下停在机库前的 J-16 潜龙](Previews/J-16.png)
+![游戏实拍，歼-16 带翼下外挂飞过云层](Previews/J-16-Blender.png)
+
+## 三款 Blender 重制机型
+
+机库前三架依次是歼-20、歼-35A 和歼-16。点击机型卡片，按 **H** 隐藏界面，拖动鼠标旋转，滚轮缩放。飞行中按 **6** 环绕观察、**1** 回到机后、**3** 进入座舱。
+
+下方是 Blender 多角度渲染。点击图片查看大图，点击「游戏画面」对照实时效果。
+
+| 歼-20 · 威龙 | 歼-35A · 苍鹰 | 歼-16 · 潜龙 |
+| :---: | :---: | :---: |
+| [![歼-20 的鸭翼、三角主翼与双垂尾](Blender/J-20-preview.jpg)](Blender/J-20-preview.jpg) | [![歼-35A 的梯形主翼、平尾和灰色涂装](Blender/J-35A/J-35A-preview.jpg)](Blender/J-35A/J-35A-preview.jpg) | [![歼-16 的双座舱盖、双垂尾和中央尾锥](Blender/J-16/J-16-preview.jpg)](Blender/J-16/J-16-preview.jpg) |
+| [游戏画面](Previews/J-20.png) · [翻滚视频](Previews/J-20.mp4) | [游戏画面](Previews/J-35A.png) · [机库](Previews/J-35A-机库.png) | [游戏画面](Previews/J-16-Blender.png) · [翻滚视频](Previews/J-16-Blender.mp4) |
+
+![歼-16 的机库选机界面](Previews/J-16-机库.png)
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.5.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
+**推荐安装版**　双击 `Skyward-Setup-v2.8.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
 **免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。
 
 | 电脑类型 | 下载 |
 | --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.5/Skyward-Windows-ARM64.zip) |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Windows-ARM64.zip) |
 
 需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
 
@@ -43,9 +58,29 @@
 - world.gd、land.gdshader、sky.gdshader、apron.gdshader 构建天空、海面、地形与机场。
 - cockpit.gd、instruments.gd 创建立体座舱和三块 SubViewport 仪表。
 - interface.gd、arcade.gd 和 vapor.gd 分别实现 HUD、街机模式及特效。
-- Tools/bake.cjs 可选，用于从相邻的 `Skyward/src`（旧版网页工程，未随本仓库发布）的 V1 原创模型重新生成 GLB，依赖 Node、Playwright、Chrome 和 sharp。Three.js 声明见 Tools/LICENSE-three.txt。
+- Tools/bake.cjs 可选，默认保留三架 Blender 机型，用于从相邻的 `Skyward/src`（旧版网页工程，未随本仓库发布）的 V1 原创模型重新生成 GLB，依赖 Node、Playwright、Chrome 和 sharp。Three.js 声明见 Tools/LICENSE-three.txt。
 - Tools/runway_qa.gd 检查起飞、刹车、跑道边界、重试、起落架、延迟计时、模式衔接及空中开局。
 - Tools/qa.gd 验证 8 个机型与 6 种视角、两条地图航线、特技动作和对战结算。
+
+## Blender 模型与试玩入口
+
+下载可编辑的 Blender 5.2 工程：[歼-20](Blender/J-20.blend) · [歼-35A](Blender/J-35A/J-35A.blend) · [歼-16](Blender/J-16/J-16.blend)。贴图与棚灯环境已打包。游戏使用单独优化的模型，玩家无需安装 Blender。
+
+要直达指定机型，在游戏所在目录用 PowerShell 运行下面任一行。进入自由飞行后默认从机外观察。
+
+```powershell
+.\Skyward-II.exe -- --j20-preview
+.\Skyward-II.exe -- --j35a-preview
+.\Skyward-II.exe -- --j16-preview
+```
+
+开发者可以用 Blender 5.2 打开上述工程，修改后以原名保存，再用 [模型导出脚本](Tools/bake_weilong.py) 更新对应的游戏外观。请保留仓库中的原有游戏 GLB，脚本会沿用其中的动画节点。以歼-16 为例，以下命令在仓库根目录运行，需要将 Blender 和 Godot 加入 PATH。
+
+```powershell
+blender -b Blender/J-16/J-16.blend --python-exit-code 1 -P Tools/bake_weilong.py
+godot --headless --path Game --import
+godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --j16-preview
+```
 
 ## 本机重新导出
 
@@ -55,7 +90,7 @@
 ./Tools/build-windows.ps1 -Editor 'C:\Godot\Godot_v4.6.1-stable_win64_console.exe'
 ```
 
-脚本运行四组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+脚本运行六组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
 推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 
@@ -64,5 +99,7 @@
 ## 资源声明
 
 [Godot 许可](Windows/GODOT-LICENSE.txt) · [第三方声明](Windows/GODOT-COPYRIGHT.txt) · [配乐、语音和天空纹理来源](Windows/飞行指南.md#来源与许可)
+
+Blender 棚灯环境使用 Greg Zaal 在 [Poly Haven](https://polyhaven.com/a/studio_small_01) 发布的 Studio Small 01（CC0）。
 
 安装程序使用 [Inno Setup](https://jrsoftware.org/) 制作。仓库随附其[简体中文语言文件](https://github.com/jrsoftware/issrc/blob/main/Files/Languages/ChineseSimplified.isl)和[许可](Windows/Setup/LICENSE-Inno.txt)。
