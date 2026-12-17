@@ -106,7 +106,10 @@ func _ready():
  victory.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
  paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
- if "--f14-preview" in OS.get_cmdline_user_args():preview_plane=4
+ if "--f22-preview" in OS.get_cmdline_user_args():preview_plane=3
+ elif "--f35-preview" in OS.get_cmdline_user_args():preview_plane=6
+ elif "--su57-preview" in OS.get_cmdline_user_args():preview_plane=7
+ elif "--f14-preview" in OS.get_cmdline_user_args():preview_plane=4
  elif "--j16-preview" in OS.get_cmdline_user_args():preview_plane=2
  elif "--j35a-preview" in OS.get_cmdline_user_args():preview_plane=1
  elif "--j20-preview" in OS.get_cmdline_user_args():preview_plane=0
@@ -114,7 +117,7 @@ func _ready():
   selected=preview_plane
   paint=0
   az=-2.14
-  elevation={0:.32,1:.39,2:.335,4:.51}[selected]
+  elevation={0:.32,1:.39,2:.335,3:.445,4:.51,6:.412,7:.46}[selected]
   if selected==4:az=-2.03
  quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
  sound=opt.get_value("game","sound",true)
@@ -262,6 +265,22 @@ func choose(i):
  build_flame()
  ready_jet=true
 
+func add_exhaust_light(root, flat, phase):
+ # Two soft intersecting planes keep the plume visible from the side and above.
+ for i in 3:
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://jet_glow.gdshader")
+  mat.set_shader_parameter("flat_nozzle",flat)
+  mat.set_shader_parameter("plume",i>0)
+  mat.set_shader_parameter("offset",phase)
+  var quad=QuadMesh.new()
+  quad.size=Vector2(1.29,.544) if flat else Vector2(1.254,1.254)
+  if i>0:quad.size=Vector2(2.7 if i==1 or not flat else 1.34,4.6)
+  var light=P.mesh(root,quad,mat,Vector3(0,0,2.31 if i>0 else .058))
+  light.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  if i>0:light.rotation.x=-PI/2
+  if i==2:light.rotate_z(PI/2)
+
 func build_flame():
  var g=jet.get_node("Burn")
  var bounds=g.get_aabb()
@@ -269,6 +288,9 @@ func build_flame():
  for side in ([-1,1] if selected!=6 else [0]):
   var x=0. if side==0 else side*(bounds.size.x*.5-.46)
   var root=P.node(g,Vector3(x,center.y,center.z))
+  if selected in [3,6,7]:
+   add_exhaust_light(root,selected==3,side*1.23)
+   continue
   var glow=P.mat("ffba63",0,.34,3.)
   var flare=P.mat("68bffe",.12,.25,1.2)
   flare.albedo_color=Color(.25,.63,1.,.26)
@@ -294,7 +316,7 @@ func set_finish():
   if not base:continue
   body.set_surface_override_material(i,null)
   if not base.albedo_texture:
-   if paint>=3 and not base.emission_enabled and base.albedo_color.v>.36:
+   if paint>=3 and not base.emission_enabled and base.albedo_color.a>.98 and base.albedo_color.v>.36:
     var trim=base.duplicate()
     trim.albedo_color=Color("ffc154") if paint==4 else Color("ffe7a9")
     trim.metallic=.66

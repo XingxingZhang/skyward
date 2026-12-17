@@ -23,6 +23,7 @@ foreach ($suite in 'qa','runway_qa','reel_qa','home_qa','bay_qa','duel_qa') {
     Invoke-GodotBuild $suite @('--script', "$PSScriptRoot/$suite.gd", '--', '--test')
 }
 Invoke-GodotBuild 'f14_qa' @('--script', "$PSScriptRoot/f14_qa.gd", '--', '--test', '--f14-preview')
+Invoke-GodotBuild 'raptor_lightning_qa' @('--script', "$PSScriptRoot/raptor_lightning_qa.gd", '--', '--test', '--f35-preview')
 
 foreach ($arch in 'x64','ARM64') {
     $out = (New-Item -ItemType Directory -Force "$dist/$arch").FullName
