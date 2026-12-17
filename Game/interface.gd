@@ -112,12 +112,16 @@ func menu():
  var y=h*.17
  var id=sim.selected
  draw_rect(Rect2(l,y-13,28,4),amber)
- txt(["中国","中国","中国","美国","美国","美国","美国","俄罗斯","原创"][id],l+41,y-5,19,white,0,1)
+ txt(sim.origins[id],l+41,y-5,19,white,0,1)
  txt("%02d    /    %02d"%[id+1,sim.fleet_size()],l+138,y-4,17,amber,0,1)
  txt(sim.names[id],l-4,y+110,113,white,0,2)
  txt(sim.nick[id],l,y+160,29,white,0,1)
  txt(sim.english[id],l+148,y+157,16,amber,0,2)
  if id==4:button("sweep","V    "+("机翼收拢    极速" if sim.fold else "机翼展开    拉升"),Rect2(l,y+189,201,45),sim.fold)
+ if sim.bay:
+  button("bay","I   "+("关闭弹舱" if sim.bay.preview else "查看弹舱"),Rect2(l,y+184,172,45),sim.examining)
+  if sim.examining:
+   txt("机腹视角    /    拖动旋转 · 滚轮缩放",l,y+260,15,white,0.,1)
  var by=h-264
  button("paint",sim.paints[sim.paint]+"   ›",Rect2(l,by,144,43),sim.paint!=0)
  button("map",sim.maps[sim.region]+"   ›",Rect2(l+155,by,145,43),sim.region==1)
@@ -316,10 +320,18 @@ func arcade_ui(a):
  for j in a.targets.size():
   var e=a.targets[j]
   var col=mint if j==a.lock else white if a.practice else Color("ff7767")
-  marker(e.o.position,col,("已选中" if a.practice else "锁定") if j==a.lock else ("水晶" if a.practice else "E0"+str(j+1)))
+  var caption="水晶" if a.practice else sim.names[e.model]
+  if j==a.lock:caption="已选中" if a.practice else "锁定  "+caption
+  marker(e.o.position,col,caption)
  panel(Rect2(44,86,215,107),Color("071627bc"),line)
  txt(("水晶  ◆  %02d"%a.count if a.refill<=0 else "补充中  %d s"%ceili(a.refill)) if a.practice else "机体   "+str(a.hp)+"  /  5",60,115,16,mint,0,1)
  txt("导弹    %02d"%a.ammo,60,148,16,white,0,1)
+ if sim.bay and sim.bay.amount>0.:
+  var state="开舱中" if sim.bay.requested else "已展开" if sim.bay.hold>0. else "合舱中"
+  panel(Rect2(44,201,215,36),Color("071627da"),line)
+  txt("内置弹舱   "+state,60,225,15,mint,0,1)
+  draw_rect(Rect2(189,216,54,5),line)
+  draw_rect(Rect2(189,216,54*sim.bay.amount,5),amber)
  for i in sim.crew.size():
   draw_rect(Rect2(146+i*16,135,12,13),amber if i<a.ammo else line)
  txt("冷却" if a.jam else "机炮",60,177,16,white,0,1)
@@ -330,7 +342,7 @@ func arcade_ui(a):
   if a.warn>0 or a.incoming>0:
    panel(Rect2(w*.5-108,120,216,41),Color("ca3037ed") if sin(sim.clock*20)>0 else Color("7e1624db"))
    txt("敌机已锁定你" if a.warn>0 else "导弹来袭",w*.5,148,19,white,.5,1)
-  txt("护盾生效" if a.shield>0 else "护盾冷却  %ds"%ceili(a.cooldown) if a.cooldown>0 else "F   护盾就绪",49,219,17,mint,0,1)
+  txt("护盾生效" if a.shield>0 else "护盾冷却  %ds"%ceili(a.cooldown) if a.cooldown>0 else "F   护盾就绪",49,262 if sim.bay and sim.bay.amount>0. else 219,17,mint,0,1)
   if a.shield>0:draw_rect(Rect2(6,6,w-12,h-12),mint,false,8.)
 
 func modal():
@@ -348,7 +360,7 @@ func modal():
  draw_rect(Rect2(cx-237,top+37,6,26),amber)
  txt(title,cx-217,top+60,29,white,0,1)
  if helper:
-  var list=[["机库切换起点 / 跑道刹车","T   /   S"],["变速 / 极速","W  S   /   Shift"],["左右转向 / 微调","A  D   /   Q  E"],["抬头 / 低头 / 回平","↓   ↑   /   空格"],["左右横滚（按住连续滚）","Z   X"],["眼镜蛇 / 落叶飘","B   N"],["切换视角 / 直接选择","C    /    1 – 6"],["环顾 / 操纵","右键拖动 / 左键拖动"],["F-14 机翼收展","V"],["练习水晶 / 对战锁定","J"],["发射 / 直射 / 脉冲机炮","K   L   G"],["对战护盾","F"],["重飞 / 暂停","R    /    Esc"],["音效 / 全屏","M    /    F11"]]
+  var list=[["机库切换起点 / 跑道刹车","T   /   S"],["变速 / 极速","W  S   /   Shift"],["左右转向 / 微调","A  D   /   Q  E"],["抬头 / 低头 / 回平","↓   ↑   /   空格"],["左右横滚（按住连续滚）","Z   X"],["眼镜蛇 / 落叶飘","B   N"],["切换视角 / 直接选择","C    /    1 – 6"],["环顾 / 操纵","右键拖动 / 左键拖动"],["机库弹舱 / F-14 机翼","I   /   V"],["练习水晶 / 对战锁定","J"],["发射 / 直射 / 脉冲机炮","K   L   G"],["对战护盾","F"],["重飞 / 暂停","R    /    Esc"],["音效 / 全屏","M    /    F11"]]
   for i in list.size():
    var y=top+104+i*35
    txt(list[i][0],cx-230,y,17,white)
@@ -493,10 +505,8 @@ func highlights():
  var left=w*.046
  var right=w-left
  if r.flash>.004:draw_rect(Rect2(0,0,w,h),Color(1.,.82,.51,r.flash))
- if r.current.name=="终局一击" and absf(r.phase-3.65)<.12:
-  draw_rect(Rect2(0,0,w,h),Color(1.,.81,.51,.38*(1.-absf(r.phase-3.65)/.12)))
- if r.current.type=="impact" and absf(r.phase-1.82)<.075:
-  draw_rect(Rect2(0,0,w,h),Color(.81,.93,1.,.28*(1.-absf(r.phase-1.82)/.075)))
+
+
  if r.cut>.0:draw_rect(Rect2(0,0,w,h),Color(.009,.026,.046,r.cut))
  fade(bar,bar+130.,Color("0514227d"),Color("06101e00"))
  fade(h-bar-244.,h-bar,Color("06101d00"),Color("010c1cce"))
@@ -506,7 +516,9 @@ func highlights():
  draw_circle(Vector2(left+5,bar*.5),5,Color("ff633c"))
  txt("精彩瞬间",left+24,bar*.5+8,22,white,0,1)
  txt("H I G H L I G H T S",left+139,bar*.5+6,14,amber,0,1)
- txt("SKYWARD    //    "+sim.names[sim.selected],cx,bar*.5+7,18,muted,.5,2)
+ var duel=r.current.type=="impact" and r.current.model>=0
+ var title=sim.names[sim.selected]+"     VS     "+sim.names[r.current.model] if duel else "SKYWARD    //    "+sim.names[sim.selected]
+ txt(title,cx,bar*.5+7,18,muted,.5,2)
  button("reel_exit","跳过回放   Enter",Rect2(right-190.,bar*.5-21.,190.,42.),false,false,16)
  var y=h-bar-80.
  var dx=left+(1.-smoothstep(.04,.45,r.phase))*-32.

@@ -40,8 +40,7 @@ var start_fog
 var start_color
 var start_ambient
 var sun_dir
-var fragments=[]
-var flash
+var finale
 var escort_assets=[]
 var focal=Vector3.ZERO
 var shade=0.
@@ -154,20 +153,8 @@ func begin(point):
   ribbons.append([])
  ribbons.append([])
  show()
- burst(point,Color("ff9f35"),true)
- flash=Sprite3D.new()
- flash.texture=sim.vapor.smoke_tex
- flash.billboard=BaseMaterial3D.BILLBOARD_ENABLED
- flash.shaded=false
- flash.position=point
- flash.cast_shadow=0
- add_child(flash)
- var hot=P.mat("ff752d",.24,.4,1.9)
- var dark=P.mat("27202c")
- for i in 28:
-  var v=Vector3(rng.randfn(),rng.randfn(),rng.randfn()).normalized()*rng.randf_range(24.,82.)
-  var o=P.box(self,hot if i%3 else dark,point,Vector3(rng.randf_range(.5,2.5),1.,rng.randf_range(1.4,5.2)))
-  fragments.append([o,v])
+ if not is_instance_valid(finale):finale=sim.game.Burst.new().make(self,sim.vapor.smoke_tex)
+ finale.locate(point,sim.game.last_axis,score)
  audio()
 
 func audio():
@@ -183,9 +170,7 @@ func cleanup():
  radio.stop()
  smoke.clear_surfaces()
  sparks.clear_surfaces()
- if is_instance_valid(flash):flash.queue_free()
- for pair in fragments:pair[0].queue_free()
- fragments.clear()
+ if is_instance_valid(finale):finale.hide()
  for o in squad:o.queue_free()
  squad.clear()
  ribbons.clear()
@@ -406,14 +391,14 @@ func ribbon(i,point,dt,col):
   prev=row
 
 
-func burst(origin,color,impact=false):
+func burst(origin,color):
  var dirs=[]
- for j in (78 if impact else 70):
+ for j in 70:
   var y=rng.randf_range(-1.,1.)
   var r=sqrt(1.-y*y)
   var a=rng.randf()*TAU
   dirs.append(Vector3(cos(a)*r,y,sin(a)*r)*rng.randf_range(.74,1.16))
- shells.append({"pos":origin,"color":color,"dirs":dirs,"start":t,"impact":impact})
+ shells.append({"base":sim.pos,"pos":origin,"color":color,"dirs":dirs,"start":t})
 
 func light_streak(a,b,col,radius):
  var v=(b-a).cross(sim.camera.global_position-a)
@@ -442,17 +427,14 @@ func fireworks():
   if not summary:p.beep(95.,.42,35.)
  sparks.clear_surfaces()
  for e in shells.duplicate():
-  if t-e.start>(4. if e.impact else 2.1):shells.erase(e)
+  if t-e.start>2.1:shells.erase(e)
  if shells.is_empty():return
  sparks.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  for e in shells:
-  var age=(t-e.start)*(.48 if e.impact else 1.)
+  var age=t-e.start
   var alpha=1.-smoothstep(.55,1.96,age)
-  var radius=(78. if e.impact else 114.)*(1.-exp(-age*2.2))
-  var origin=e.pos
-  if not e.impact:
-   origin+=p.pos-e.base if e.has("base") else Vector3.ZERO
-   if not e.has("base"):e["base"]=p.pos
+  var radius=114.*(1.-exp(-age*2.2))
+  var origin=e.pos+p.pos-e.base
   var c=e.color.lerp(Color.WHITE,.67*exp(-age*4.))
   var fall=Vector3.DOWN*age*age*19.
   for j in e.dirs.size():
@@ -470,24 +452,7 @@ func fireworks():
 
 func after_camera(dt):
  frame_camera()
- if is_instance_valid(flash):
-  var age=t*.49
-  var alpha=1.-smoothstep(.31,1.95,age)
-  flash.visible=alpha>0.
-  flash.modulate=Color(1.,.46,.12,alpha)
-  flash.pixel_size=1.8+sin(minf(1.,age)*PI)*1.25
-  for pair in fragments:
-   var o=pair[0]
-   o.visible=alpha>0.
-   if not o.visible:continue
-   o.position=focal+pair[1]*age+Vector3.DOWN*age*age*26.
-   o.rotation=pair[1]*age*.075
-   o.scale=Vector3.ONE*maxf(.01,alpha)
-  if alpha<=0.:
-   flash.queue_free()
-   flash=null
-   for pair in fragments:pair[0].queue_free()
-   fragments.clear()
+ if is_instance_valid(finale) and finale.visible:finale.seek(t*.73,sim.camera)
  light_show()
  draw_parade(dt)
  fireworks()

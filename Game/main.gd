@@ -4,6 +4,11 @@ const Departure=preload("res://departure.gd")
 var departure
 var runway_start=true
 var records=[0.,0.]
+const DisplayBay=preload("res://bay.gd")
+var bay
+var examining=false
+var orbit_height=.252
+var orbit_zoom=1.
 const World=preload("res://world.gd")
 const Cockpit=preload("res://cockpit.gd")
 const UI=preload("res://interface.gd")
@@ -15,6 +20,7 @@ const Homecoming=preload("res://homecoming.gd")
 var victory
 const Arcade=preload("res://arcade.gd")
 const names=["J-20","J-35A","J-16","F-22","F-14","F-18","F-35","Su-57","X-9"]
+const origins=["中国","中国","中国","美国","美国","美国","美国","俄罗斯","原创"]
 const nick=["威龙","苍鹰","潜龙","猛禽","雄猫","大黄蜂","闪电 II","苏霍伊","朱雀"]
 const english=["MIGHTY DRAGON","GYRFALCON","HIDDEN DRAGON","RAPTOR","TOMCAT","HORNET","LIGHTNING II","FELON","FIREBIRD"]
 const agility=[1.,1.12,.88,1.16,.86,1.2,1.04,1.25,1.17]
@@ -207,7 +213,15 @@ func fleet_size():return 9 if victory.unlocked(4) else 8
 func paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
 
 func choose(i):
- if jet:jet.free()
+ if examining:inspect_bay(false)
+ if jet:
+  var keep=[]
+  for part in jet.get_children():
+   if part is MeshInstance3D:
+    for j in part.get_surface_override_material_count():keep.append(part.get_surface_override_material(j))
+  jet.free()
+  keep.clear()
+ bay=null
  if cockpit:cockpit.free()
  selected=posmod(i,fleet_size())
  jet=load("res://art/jet%d.glb"%selected).instantiate()
@@ -226,6 +240,9 @@ func choose(i):
  jet.get_node("Burn").hide()
  fold=false
  sweep=0.
+ if selected in DisplayBay.INTERNAL:
+  bay=DisplayBay.new()
+  bay.build(jet,selected,crew)
  set_finish()
  update_pods()
  build_flame()
@@ -253,6 +270,7 @@ func build_flame():
   P.cyl(root,flare,Vector3(0,0,2),.45,4,.01).rotation.x=PI/2
 
 func set_finish():
+ if bay:bay.repaint(selected,paint)
  var tint=[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
  var shine=.71 if paint>=3 else .26
  var polish=.30 if paint>=3 else .51
@@ -286,7 +304,30 @@ func set_finish():
     m.roughness=polish
     wing.set_surface_override_material(i,m)
 
+func inspect_bay(enable):
+ if not bay or state!="menu":return
+ if enable:
+  if not examining:bay.backup_spin=auto_spin
+  examining=true
+  bay.preview=true
+  bay.azimuth=-1.18
+  bay.elevation=-1.19
+  bay.zoom=1.
+  auto_spin=false
+  jet.position.y=16.
+  jet.get_node("Gear").hide()
+ else:
+  examining=false
+  auto_spin=bay.backup_spin
+  bay.reset(crew.size())
+  jet.position=Vector3.ZERO
+  jet.get_node("Gear").show()
+
 func update_pods():
+ if bay:
+  for item in crew:item.hide()
+  bay.set_pose(bay.amount,crew.size() if state=="menu" else game.ammo)
+  return
  for i in crew.size():
   crew[i].visible=(state=="menu" and (selected in [2,4,5] or mode==2)) or (state=="flying" and mode!=1 and i<game.ammo)
 
@@ -304,6 +345,9 @@ func wings(dt):
    crew[j].position=basis*off-off
 
 func update_port():
+ if examining:
+  bay.aim(camera,jet)
+  return
  var aspect=get_viewport().get_visible_rect().size.aspect()
  var orbit=az+.16*arrival*arrival
  var radius=maxf(19.,35./aspect)*zoom*(1.16 if selected==4 else 1.075 if selected==2 else 1.)
@@ -319,6 +363,8 @@ func update_port():
 func departing():return departure.phase!=Departure.Phase.AIR
 
 func launch():
+ if examining:inspect_bay(false)
+ if bay:bay.reset(crew.size())
  reel.reset()
  victory.cleanup()
  ui.clean=false
@@ -367,6 +413,7 @@ func launch():
  beep(475,.2,870)
 
 func hangar():
+ if bay:bay.reset(crew.size())
  reel.reset()
  victory.cleanup()
  dialog=""
@@ -388,6 +435,7 @@ func hangar():
 
 func set_view(i):
  view=posmod(i,6)
+ orbit_height=.252
  look=Vector2.ZERO
  around=.75
  camera.near=.035 if view==2 else .18
@@ -421,15 +469,21 @@ func action(key):
   "pause":dialog="pause";drag=false;stick=Vector2.ZERO
   "sound":
    sound=not sound
-   if not sound:cue.stop()
+   if not sound:cue.stop();game.boom.stop()
    if reel.active:reel.audio()
    else:victory.audio()
    save_options()
   "full":
    var win=get_window()
    win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+  "bay":
+   if bay and state=="menu":
+    if examining:bay.preview=not bay.preview
+    else:inspect_bay(true)
   "spin":auto_spin=not auto_spin
-  "reset":az=-2.33;elevation=.18;zoom=1.;auto_spin=false
+  "reset":
+   if examining:inspect_bay(false)
+   else:az=-2.33;elevation=.18;zoom=1.;auto_spin=false
   "quality":quality=(quality+1)%3;apply_quality();save_options()
   "paint":paint=(paint+1)%paint_count();set_finish();save_options()
   "honors":dialog="honors"
@@ -479,10 +533,13 @@ func _input(e):
     KEY_RIGHT:choose(selected+1)
     KEY_ENTER,KEY_KP_ENTER:launch()
     KEY_T:action("departure")
+    KEY_I:action("bay")
     KEY_U:action("honors")
     KEY_H:ui.clean=not ui.clean
     KEY_0:action("reset")
-    KEY_ESCAPE:ui.clean=false
+    KEY_ESCAPE:
+     if examining:inspect_bay(false)
+     ui.clean=false
    return
   if victory.active:
    if victory.summary:
@@ -513,7 +570,11 @@ func _input(e):
   if e.button_index==MOUSE_BUTTON_LEFT and ui.click(e.position):return
   if dialog!="" or victory.summary or reel.active:return
   if state=="menu" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-   zoom=clampf(zoom*(.92 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.09),.56,1.6)
+   var step=.92 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.09
+   if examining:bay.zoom=clampf(bay.zoom*step,.61,2.2)
+   else:zoom=clampf(zoom*step,.56,1.6)
+  if state=="flying" and view==5 and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   orbit_zoom=clampf(orbit_zoom*(.91 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.10),.5,1.45)
   if e.button_index in [MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_LEFT]:
    drag=true
    auto_spin=false
@@ -521,10 +582,16 @@ func _input(e):
  if e is InputEventMouseMotion and drag and dialog=="":
   if victory.summary or reel.active:return
   if state=="menu":
+   if examining:
+    bay.azimuth-=e.relative.x*.006
+    bay.elevation=clampf(bay.elevation+.005*e.relative.y,-1.556,.05)
+    return
    az-=e.relative.x*.006
    elevation=clampf(elevation+.005*e.relative.y,-.075,1.54)
   elif e.button_mask&MOUSE_BUTTON_MASK_RIGHT or view==5:
-   if view==5:around-=e.relative.x*.008
+   if view==5:
+    around-=e.relative.x*.008
+    orbit_height=clampf(orbit_height+.007*e.relative.y,-1.85,1.7)
    else:look=(look+e.relative*.004).clamp(Vector2(-1.36,-.72),Vector2(1.36,.84))
   else:stick=((e.position-mouse_last)/105.).limit_length()
 
@@ -685,6 +752,8 @@ func render_flight(delta,dt):
    elif view==5:
     if not drag:around+=dt*.32
     a=around
+    high=orbit_height
+    d=29.*orbit_zoom/sqrt(1.+high*high)
     aim=Vector3.ZERO
    else:
     a=-look.x
@@ -714,6 +783,7 @@ func render_flight(delta,dt):
    reel.capture()
    if game.count==9:
     reel.select_clips()
+    if bay:bay.reset(game.ammo)
     victory.begin(game.last_burst)
     reel.start()
 
@@ -726,7 +796,12 @@ func _process(delta):
   wings(dt)
   if state=="menu":
    arrival=maxf(0.,arrival-dt*2.6)
-   if auto_spin:az+=dt*.34
+   if bay:
+    bay.step(dt,crew.size())
+    if examining and not bay.preview and bay.amount==0.:inspect_bay(false)
+   if auto_spin:
+    if examining:bay.azimuth+=dt*.34
+    else:az+=dt*.34
    update_port()
   else:update_flight(dt)
  var audible=sound and state=="flying" and dialog==""
@@ -742,6 +817,7 @@ func _process(delta):
  elif victory.active:
   engine_db-=11. if not victory.summary else 6.
   victory.audio()
+ game.boom.stream_paused=dialog!="" or reel.active
  voice.volume_db=lerpf(voice.volume_db,engine_db if audible else -80.,1.-exp(-8.*dt))
  var wheels=departure.wheel_sound
  wheels.pitch_scale=.36+minf(speed,166.)*.003
@@ -756,6 +832,22 @@ func screenshots():
  runway_start=false
  for i in 11:
   if i==1 and tour:
+   choose(3)
+   action("bay")
+   await get_tree().create_timer(1.4).timeout
+   print("TOUR bay preview ",bay.amount," / ",crew.size())
+   action("bay")
+   await get_tree().create_timer(.68).timeout
+   launch()
+   set_view(5)
+   around=1.2
+   orbit_height=-1.08
+   orbit_zoom=.57
+   game.key(KEY_L)
+   await get_tree().create_timer(1.54).timeout
+   print("TOUR bay closed ",bay.amount," ammo ",game.ammo)
+   hangar()
+   choose(0)
    runway_start=true
    launch()
    print("TOUR runway start ",pos)
@@ -793,6 +885,10 @@ func screenshots():
   set_view(0)
   start_roll(1)
   await get_tree().create_timer(2.55).timeout
+  game.key(KEY_J)
+  game.key(KEY_K)
+  await get_tree().create_timer(1.73).timeout
+  print("TOUR first hit ",game.count," model ",game.last_model)
   var last=game.targets.front()
   for e in game.targets.slice(1):e.o.hide()
   game.targets=[last]

@@ -12,6 +12,8 @@ var flash
 var beam
 var pulse=false
 var incoming=false
+var internal=false
+var source_art
 var puffs=[]
 var wake=[]
 var model_origin=Vector3.ZERO
@@ -49,11 +51,14 @@ func build(p,s,side):
   return
  # Use exactly the same low-poly artwork as the disappearing inventory item.
  var src=p.crew[0 if incoming else p.game.ammo]
+ source_art=src
  var bounds=src.get_aabb()
  jet_length=bounds.size.z
  model_origin=bounds.get_center()
  model_origin.y=-.53
  socket=src.transform*model_origin
+ internal=p.bay!=null and not incoming
+ if internal:socket=p.bay.slot(p.game.ammo)
  body=P.node(self)
  var art=P.mesh(body,src.mesh,null,-model_origin)
  var hidden=P.mat("ffffff")
@@ -126,9 +131,14 @@ func render_shot(p,s,dt):
   # Brief visual release beat, independent of game scoring and collision.
   var u=smoothstep(.275,.665,age)
   var show_position=src+p.jet.basis*Vector3(signf(socket.x)*smoothstep(0.,.27,age)*1.85,-smoothstep(0.,.22,age)*1.32,-age*age*134.)
+  if internal:
+   var fall=smoothstep(0.,.18,age)
+   var exit_time=maxf(0.,age-.135)
+   show_position=src+p.jet.basis*Vector3(signf(socket.x)*smoothstep(.18,.39,age)*1.25,-fall*2.9,-exit_time*exit_time*211.)
+   u=smoothstep(.34,.69,age)
   point=show_position.lerp(point,u)
   var line=point-src
-  if line.length_squared()>.01:
+  if line.length_squared()>.01 and not internal:
    direction=direction.lerp(line.normalized(),smoothstep(.14,.39,age)).normalized()
   if direction.length_squared()<.001:direction=-p.jet.basis.z
 
@@ -138,7 +148,9 @@ func render_shot(p,s,dt):
  var distance=p.camera.global_position.distance_to(point)
  artwork_scale=clampf(distance/38.,1.,6.5)
  body.scale=Vector3.ONE*artwork_scale
+ if internal:body.scale=p.bay.SCALE.lerp(Vector3.ONE*artwork_scale,smoothstep(.14,.32,age))
  var ignition=smoothstep(.02,.098,age) if not incoming else 1.
+ if internal:ignition=smoothstep(.16,.225,age)
  var shimmer=.92+.08*sin(age*81.)+.055*cos(age*133.)
  plume.scale=Vector3(1.,1.,maxf(.01,shimmer*ignition))
  flame.set_shader_parameter("phase",age)

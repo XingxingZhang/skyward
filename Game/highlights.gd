@@ -33,12 +33,19 @@ var current
 var backup={}
 var stage
 var lead
+var copy_bay
+var flying_art=[]
 var fleet=[]
+var actors={}
+var blast
+var bloom_audio
+var fx_fired=false
+var hot_end=Vector3.ZERO
+var flight_visible=false
 var parts=[]
 var music
 var cam
 var glints=[]
-var blaze=[]
 var lines
 var material
 var smoke_tex
@@ -46,6 +53,10 @@ var smoke_tex
 func init(s):
  sim=s
  music=AudioStreamPlayer.new()
+ bloom_audio=AudioStreamPlayer.new()
+ bloom_audio.stream=preload("res://audio/burst.wav")
+ bloom_audio.volume_db=-4.
+ add_child(bloom_audio)
  music.stream=SCORE
  add_child(music)
  cam=Camera3D.new()
@@ -69,6 +80,10 @@ func reset():
   stage.hide()
   stage.queue_free()
   stage=null
+ actors.clear()
+ fleet.clear()
+ copy_bay=null
+ flying_art.clear()
  clips.clear()
  candidates.clear()
  recent.clear()
@@ -85,25 +100,33 @@ func snapshot():
  var p=sim
  var a=p.game
  var enemies={}
+ var types={}
  for e in a.targets:
-  if e.o.visible:enemies[e.i]=e.o.global_transform
+  if e.o.visible:
+   enemies[e.i]=e.o.global_transform
+   types[e.i]=e.model
  var trails={}
+ var releases={}
  for s in a.shots:
   var v=s.visual
   if s.age<=0 or not v.visible:continue
   var end=v.light.global_position if s.gun else v.global_position
   var from=v.beam.global_position*2.-end if s.gun else end+v.body.global_basis.z*4.2
-  trails[s.o.get_instance_id()]=[from,end,s.hostile,s.gun]
+  var id=s.o.get_instance_id()
+  trails[id]=[from,end,s.hostile,s.gun]
+  if not s.gun and not s.hostile:
+   releases[id]=[v.body.global_transform,s.age,sim.crew.find(v.source_art)]
  var moving=[]
  for part in parts:moving.append(part.transform)
  return {"time":p.elapsed,"plane":p.jet.global_transform,"moving":moving,
   "axis":Basis.from_euler(Vector3(p.pitch,-p.yaw,0)),
   "wave":a.wave,"count":a.count,"ammo":a.ammo,"boost":p.boost,
-  "enemies":enemies,"trails":trails,"shield":a.shield>0.}
+  "doors":p.bay.amount if p.bay else 0.,"releases":releases,"enemies":enemies,"types":types,"trails":trails,"shield":a.shield>0.}
 
 func save_moment(frame,title,points,kind,enemy=-1):
  var record={"name":title,"pts":points,"type":kind,"at":frame.time,"wave":frame.wave,
-  "foe":enemy,"impact":sim.game.last_burst,"frames":recent.duplicate()}
+  "foe":enemy,"impact":sim.game.last_burst,"frames":recent.duplicate(),
+  "model":sim.game.last_model,"shot":sim.game.last_shot,"axis":sim.game.last_axis,"seq":frame.count}
  candidates.append(record)
  if candidates.size()>LIMIT:
   var weakest=0
@@ -126,7 +149,6 @@ func capture(force=false):
   parts=[]
   for child in p.jet.get_children():
    if child.name.begins_with("Swing") or child.name.begins_with("Charm"):parts.append(child)
- var previous=recent.back() if not recent.is_empty() else null
  var sample=snapshot()
  last_sample=p.elapsed
  last_action=move_name
@@ -138,15 +160,14 @@ func capture(force=false):
  if hit:
   var rapid=p.elapsed-last_event<2.7 and last_wave==a.wave
   var title="终局一击" if a.count==9 else "连击时刻" if rapid else "首度交锋" if a.count==1 else "空中交锋"
-  var id=-1
-  if previous:
-   var dist=INF
-   for j in previous.enemies:
-    var d=previous.enemies[j].origin.distance_to(a.last_burst)
-    if not sample.enemies.has(j) and d<dist:
-     dist=d
-     id=j
-  save_moment(sample,title,200 if a.count==9 else (86 if rapid else 70)+absf(p.bank)*13.+(12 if p.roll else 0),"impact",id)
+  var id=a.last_foe
+  var value=(86 if rapid else 70)+absf(p.bank)*13.+(12 if p.roll else 0)
+  if recent.back().time-recent.front().time>.32:
+   for frame in recent:
+    if frame.releases.has(a.last_shot):
+     value+=38. if a.count==1 else 18.
+     break
+  save_moment(sample,title,200 if a.count==9 else value,"impact",id)
   last_event=p.elapsed
   last_wave=a.wave
   last_count=a.count
@@ -184,6 +205,17 @@ func select_clips():
   clips.append(best)
   pool.erase(best)
  clips.sort_custom(func(a,b):return a.at<b.at)
+ for clip in clips:
+  if clip.type!="impact":continue
+  for frame in clip.frames:
+   if frame.wave==clip.wave and frame.enemies.has(clip.foe):
+    clip["entry"]=frame.enemies[clip.foe].origin-frame.plane.origin
+    break
+  for frame in clip.frames:
+   if frame.releases.has(clip.shot):
+    clip["missile"]=true
+    clip["bay_shot"]=sim.bay!=null
+    break
  recent.clear()
  candidates.clear()
 
@@ -204,19 +236,39 @@ func build_stage():
  stage.add_child(lead)
  lead.show()
  lead.get_node("Gear").hide()
- fleet=[]
- for rival in sim.game.rivals:
-  var replica=rival.duplicate(0)
-  stage.add_child(replica)
-  fleet.append(replica)
+ if sim.bay:
+  copy_bay=sim.DisplayBay.new()
+  copy_bay.bind_copy(lead)
+ for slot in sim.crew.size():
+  var prop=P.node(stage)
+  prop.hide()
+  var example=sim.crew[slot]
+  var center=example.get_aabb().get_center()
+  center.y=-.53
+  var art=P.mesh(prop,example.mesh,null,-center)
+  var hide_base=P.mat("ffffff")
+  hide_base.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  hide_base.albedo_color=Color.TRANSPARENT
+  art.set_surface_override_material(0,hide_base)
+  art.cast_shadow=0
+  flying_art.append(prop)
+ for clip in clips:
+  for frame in clip.frames:
+   for type_id in frame.types.values():
+    if not actors.has(type_id):
+     var replica=sim.game.make_rival(type_id)
+     stage.add_child(replica)
+     replica.hide()
+     actors[type_id]=replica
+ fleet.resize(3)
+ blast=sim.game.Burst.new().make(stage,smoke_tex)
  lines=ImmediateMesh.new()
  var strokes=P.mesh(stage,lines,material)
  strokes.cast_shadow=0
  strokes.extra_cull_margin=3500.
  glints=[]
- blaze=[]
  for i in 18:glints.append(sprite())
- for i in 33:blaze.append(sprite())
+
 
 func start():
  if active or clips.is_empty():return false
@@ -235,6 +287,7 @@ func start():
  sim.victory.music.stream_paused=true
  sim.victory.radio.stream_paused=true
  sim.cue.stop()
+ sim.game.boom.stop()
  if sim.victory.summary:
   sim.world.set_view(true,sim.style)
   sim.world.land.set_shader_parameter("parade",0.)
@@ -257,6 +310,12 @@ func play(i):
  phase=0.
  frame_cursor=0
  label=current.name
+ fx_fired=false
+ blast.hide()
+ bloom_audio.stop()
+ if current.type=="impact":
+  blast.locate(current.impact,current.axis,current.seq)
+  blast.hide()
  if DisplayServer.get_name()!="headless":music.play(index*LENGTH)
  audio()
  show_frame()
@@ -264,10 +323,13 @@ func play(i):
 func audio():
  music.volume_db=-3. if sim.sound else -80.
  music.stream_paused=paused
+ bloom_audio.stream_paused=paused
+ bloom_audio.volume_db=-4. if sim.sound else -80.
 
 func leave():
  if not active:return
  music.stop()
+ bloom_audio.stop()
  active=false
  paused=false
  stage.hide()
@@ -330,38 +392,78 @@ func show_frame():
  for j in parts.size():
   var item=lead.get_node(str(parts[j].name))
   item.transform=a.moving[j].interpolate_with(b.moving[j],u)
- for i in sim.crew.size():lead.get_node(str(sim.crew[i].name)).visible=i<sample.ammo
- for n in lead.get_node("Burn").get_children():n.scale.z=.78+sample.boost*.9+.053*sin(timecode*31.)
+ for i in sim.crew.size():lead.get_node(str(sim.crew[i].name)).visible=not copy_bay and i<sample.ammo
+ if copy_bay:copy_bay.set_pose(lerpf(a.doors,b.doors,u),sample.ammo)
+ for model in flying_art:model.hide()
+ # Use the recorded identities and poses for the whole clip, even across wave changes.
+ for o in actors.values():o.hide()
  for j in fleet.size():
-  var o=fleet[j]
-  o.visible=sample.enemies.has(j)
-  if not o.visible:continue
+  fleet[j]=null
+  if not sample.enemies.has(j):continue
+  var o=actors[sample.types[j]]
+  fleet[j]=o
+  o.show()
   o.global_transform=sample.enemies[j]
   if a.enemies.has(j) and b.enemies.has(j) and a.wave==b.wave:
    o.global_transform=a.enemies[j].interpolate_with(b.enemies[j],u)
+  elif current.type=="impact" and j==current.foe and a.wave==current.wave and is_equal_approx(b.time,current.at):
+   o.position=a.enemies[j].origin.lerp(current.impact,u)
+ for n in lead.get_node("Burn").get_children():n.scale.z=.78+sample.boost*.9+.053*sin(timecode*31.)
  sim.world.clock=backup.clock-(sim.elapsed-timecode)
  sim.world.update_world(0.,p,-1)
  camera_shot(axis,p)
  lines.clear_surfaces()
  for o in glints:o.hide()
- for o in blaze:o.hide()
  lines.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  # Keep the mesh valid even on a frozen frame with no visible trails.
  streak(p,p+axis.x,Color.TRANSPARENT,.001)
+ flight_visible=false
  var n=0
+ var models_used=0
  for id in a.trails:
+  if current.type=="impact" and id==current.shot and phase>=PEAK:continue
   var x=a.trails[id]
   var y=b.trails.get(id,x)
   var tail=x[0].lerp(y[0],u)
   var end=x[1].lerp(y[1],u)
-  var color=Color("ff6043" if x[2] else "ffe39b" if x[3] else "94eaff")
-  var r=clampf(cam.position.distance_to(end)*.0022,.13,1.52)
-  streak(end,tail,color,r)
+  var hero=current.type=="impact" and id==current.shot and phase<PEAK
+  if hero and is_equal_approx(b.time,current.at):
+   end=x[1].lerp(current.impact,u)
+   if x[3]:tail=tail.lerp(end+(x[0]-x[1]),u)
+  var size_factor=cam.position.distance_to(end)*.0017
+  if a.releases.has(id):
+   var src=a.releases[id]
+   var dst=b.releases.get(id,src)
+   var base=src[0].interpolate_with(dst[0],u)
+   var model=flying_art[models_used%flying_art.size()]
+   models_used+=1
+   var prop=model.get_child(0)
+   var art=sim.crew[src[2]]
+   prop.mesh=art.mesh
+   var center=art.get_aabb().get_center()
+   center.y=-.53
+   prop.position=-center
+   base.origin=end
+   model.global_transform=base
+   model.show()
+   if hero:
+    hot_end=end
+    flight_visible=true
+   if lerpf(src[1],dst[1],u)<(.16 if sim.bay else .025):
+    n+=1
+    continue
+   var aft=base.basis.z
+   tail=end+aft*4.9
+   end+=aft*1.79
+   if hero:draw_wake(id,end,frames)
+  var color=Color("ff6043" if x[2] else "fff3af" if x[3] else "ffa535")
+  var radius=clampf(size_factor,.13,1.78)
+  streak(end,tail,color,radius)
   if n<glints.size():
    glints[n].show()
    glints[n].position=end
    glints[n].modulate=color
-   glints[n].pixel_size=r*.16
+   glints[n].pixel_size=radius*.22
    n+=1
  # Fade the recorded wing paths into twin, tapered light streaks.
  var prev=lead.global_transform
@@ -374,7 +476,14 @@ func show_frame():
    var hue=Color("82eaff") if side<0 else Color("ffb84c")
    streak(prev*tip,old*tip,Color(hue,fade*.53),.11+.28*(1.-fade))
   prev=old
- if current.type=="impact" and phase>=PEAK:explosion(current.impact,phase-PEAK)
+ if current.type=="impact" and phase>=PEAK:
+  if current.get("missile",false) and phase<PEAK+.84:
+   draw_wake(current.shot,current.impact,frames)
+  if not fx_fired:
+   fx_fired=true
+   if sim.sound and DisplayServer.get_name()!="headless":bloom_audio.play()
+  blast.seek(.028+(phase-PEAK)*.83,cam)
+ else:blast.hide()
  if current.type=="pass" and sample.shield:
   var halo=glints.back()
   halo.show()
@@ -382,10 +491,55 @@ func show_frame():
   halo.pixel_size=.46
   halo.modulate=Color(.16,.85,.99,.36)
  lines.surface_end()
- flash=exp(-pow((phase-PEAK)/.087,2.))*(.33 if current.type=="impact" else .13)
+ flash=exp(-pow((phase-PEAK)/.087,2.))*(.115 if current.type=="impact" else .11)
  cut=1.-smoothstep(0.,.17,phase)*smoothstep(0.,.29,LENGTH-phase)
 
-func sample_wave():return current.frames[frame_cursor].wave
+# Stitch sampled visual positions into one continuous, tapering ribbon.
+# This geometry is produced only in the replay scene.
+func draw_wake(id,end,frames):
+ var prev=end
+ var age=0.
+ var fade=1.-smoothstep(PEAK,PEAK+.84,phase)
+ var after=maxf(0.,phase-PEAK)
+ var previous_width=clampf(cam.position.distance_to(end)*.002,.12,1.92)
+ var previous_fade=fade
+ var last_normal=Vector3.ZERO
+ var valid=false
+ for j in range(frame_cursor,maxi(-1,frame_cursor-45),-1):
+  var f=frames[j]
+  if not f.releases.has(id):
+   if not valid:continue
+   break
+  valid=true
+  var v=f.releases[id]
+  if v[1]<(.14 if sim.bay else .02):break
+  age=minf(timecode,current.at)-f.time
+  var q=v[0].origin+v[0].basis.z*2.65
+  q.y+=age*age*3.7+after*7.
+  if q.distance_to(prev)<.08:continue
+  var opacity=(1.-smoothstep(.015,.49,age))*fade
+  var width=clampf(cam.position.distance_to(q)*.0023,.15,1.89)*(1.+age*1.6+after*2.35)
+  var normal=(prev-q).cross(cam.position-q).normalized()
+  if last_normal.is_zero_approx():last_normal=normal
+  if normal.dot(last_normal)<0:normal=-normal
+  for layer in 3:
+   var radius=[2.2,1.,.34][layer]
+   var col=[Color(.68,.75,.84,.085),Color(.93,.96,1.,.28),Color(1.,.69,.27,.72)][layer]
+   if layer==2:col.a*=1.-smoothstep(.0,.19,age+after)
+   for corner in [0,1,2,1,3,2]:
+    var at_front=corner<2
+    var point=prev if at_front else q
+    var arm=last_normal*previous_width if at_front else normal*width
+    var alpha=previous_fade if at_front else opacity
+    lines.surface_set_color(Color(col,col.a*alpha))
+    lines.surface_add_vertex(point+arm*radius*(1. if corner%2==0 else -1.))
+  prev=q
+  previous_fade=opacity
+  previous_width=width
+  last_normal=normal
+  if opacity<=0.:break
+
+func sample_wave_id():return current.frames[frame_cursor].wave
 
 func camera_shot(axis,p):
  var u=phase/LENGTH
@@ -394,42 +548,52 @@ func camera_shot(axis,p):
  var aim=p
  var tilt=0.
  var hit=current.type=="impact"
- var close=hit and phase>1.82
- if current.name=="终局一击" and phase>3.65:
-  shot_name="掠影"
-  var k=clampf((phase-3.65)/.85,0.,1.)
-  var arc=side*(2.08+.72*k)
-  eye=p+axis.z.rotated(Vector3.UP,arc)*(34.+10.*k)+Vector3.UP*(3.+7.*k)
-  aim=p-axis.z*2.4
-  tilt=side*lerpf(.03,.24,k)
-  cam.fov=44.+k*7.
- elif close:
-  shot_name="追焦"
-  var point=current.impact
-  if phase<PEAK and current.foe>=0 and fleet[current.foe].visible and sample_wave()==current.wave:
-   point=fleet[current.foe].position
-  elif phase>PEAK:point+=Vector3.DOWN*5.*(phase-PEAK)
-  var k=clampf((phase-1.82)/2.68,0.,1.)
-  var ray=axis.z.rotated(Vector3.UP,side*((1.35-.81*k) if current.name!="终局一击" else (.55+1.44*k)))
-  eye=point+ray*(107.+82.*smoothstep(PEAK,4.5,phase))+Vector3.UP*(39.-33.*k)
-  aim=point+axis.x*(side*4.*(1.-k))+Vector3.UP*4.
-  cam.fov=38.+6.*k
-  tilt=side*lerpf(.24,-.095,k)
- elif hit:
-  shot_name="跟拍"
-  var k=phase/1.82
-  var dir=(current.impact-p).normalized()
-  if current.foe>=0 and fleet[current.foe].visible and sample_wave()==current.wave:dir=(fleet[current.foe].position-p).normalized()
-  if dir.length_squared()<.01:dir=-axis.z
+ if hit:
+  # Keep the leading jet on one third and its opponent on the other.
+  # The bisector keeps both in frame through the entire release and burst.
+  var target=current.impact
+  var foe=actors.get(current.model)
+  if phase<PEAK and foe and foe.visible and sample_wave_id()==current.wave:
+   target=foe.position
+  elif phase<PEAK and current.has("entry"):
+   target=p+current.entry
+  var gap=target-p
+  var d=maxf(1.,gap.length())
+  var dir=gap/d if gap.length()>1. else -axis.z
   var lateral=dir.cross(Vector3.UP).normalized()
-  eye=p-dir*(32.+13.*k)+lateral*side*(10.-5.*k)+Vector3.UP*(6.+3.*k)
-  aim=p+dir*27.+Vector3.UP*2.
-  cam.fov=48.-6.*k
-  tilt=side*.16*cos(k*2.8)
+  if lateral.length_squared()<.01:lateral=axis.x
+  var top=lateral.cross(dir).normalized()
+  var k=smoothstep(.48,3.67,phase)
+  var bay=current.get("bay_shot",false)
+  var during=smoothstep(.87,2.51,phase)
+  var back=lerpf(46.,clampf(d*.34,100.,280.),k*k)
+  var slant=lerpf(-.26 if bay else .19,.135,during)
+  var off=(lateral*(side*.77)+top*slant).normalized()
+  var arm=back*lerpf(.76,.92,k)
+  eye=p-dir*back+off*arm
+  eye.y=maxf(eye.y,sim.world.floor_y(eye)+7.)
+  var a=(p-eye).normalized()
+  var b=(target-eye).normalized()
+  var framing=(a+b).normalized()
+  var half=acos(clampf(a.dot(framing),-1.,1.))
+  var aspect=maxf(1.,cam.get_viewport().get_visible_rect().size.aspect())
+  var lens=rad_to_deg(2.*atan(tan(half)/(.555*aspect)))
+  var punch=exp(-pow((phase-PEAK-.079)/.105,2.))
+  cam.fov=clampf(lens,33.,68.)+punch*2.1
+  aim=eye+framing*back
+  tilt=side*(lerpf(.092,-.087,k)+.013*punch*sin(phase*66.))
+  shot_name="双机同框" if phase<PEAK else "命中慢放"
+  if phase>3.72:
+   var exit_k=smoothstep(3.72,4.52,phase)
+   var portrait=p+axis.z.rotated(Vector3.UP,side*.94)*44.+Vector3.UP*8.
+   eye=eye.lerp(portrait,exit_k)
+   aim=eye+framing.slerp((p-eye).normalized(),exit_k)*back
+   cam.fov=lerpf(cam.fov,45.,exit_k)
+   tilt+=side*.14*exit_k
  else:
   shot_name="环绕"
-  var a=side*(2.46-1.97*u)
-  eye=p+axis.z.rotated(Vector3.UP,a)*(42.+4.8*cos(u*TAU))+Vector3.UP*(5.+6.*sin(u*PI))
+  var arc=side*(2.46-1.97*u)
+  eye=p+axis.z.rotated(Vector3.UP,arc)*(42.+4.8*cos(u*TAU))+Vector3.UP*(5.+6.*sin(u*PI))
   aim=p-axis.z*1.2
   cam.fov=51.-8.*sin(u*PI)
   tilt=-side*.205*cos(u*PI)
@@ -446,26 +610,3 @@ func streak(a,b,color,radius):
  for k in [0,1,2,1,3,2]:
   lines.surface_set_color(Color(color,color.a if k<2 else color.a*.07))
   lines.surface_add_vertex((a if k<2 else b)+normal*(1. if k%2==0 else -1.))
-
-func explosion(point,seconds):
- var age=seconds
- var r=1.-exp(-age*2.5)
- for i in 83:
-  var z=1.-2.*(i+.5)/83.
-  var a=2.399963*i
-  var dir=Vector3(cos(a)*sqrt(1.-z*z),z,sin(a)*sqrt(1.-z*z))
-  var ray=dir*(26.+fposmod(i*.753,1.)*42.)
-  var q=point+ray*r-Vector3.UP*age*age*6.
-  var c=Color("ff8833") if i%3 else Color("fff1ab")
-  c.a=1.-smoothstep(.46,1.67,age)
-  streak(q,q-ray*(.25-.12*r)+Vector3.UP*age*age*2.,c,.14+.16*(i%3))
-  if i<blaze.size():
-   var o=blaze[i]
-   o.show()
-   var dt=maxf(0.,age-fposmod(i*.617,1.)*.32)
-   o.position=point+ray*(.44*r)+Vector3.UP*dt*7.
-   o.pixel_size=(.11+.43*r)*(.79+.21*sin(i*8.))
-   var hue=Color("ffffc4").lerp(Color("ff5f0f"),smoothstep(.0,.64,dt))
-   hue=hue.lerp(Color("241f26"),smoothstep(.23+.22*fposmod(i*.76,1.),.85,dt))
-   o.modulate=Color(hue,smoothstep(0.,.097,dt)*.97)
-

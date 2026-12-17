@@ -27,40 +27,76 @@ var tint
 var gold
 var red
 var tracer
+const Burst=preload("res://airburst.gd")
 var rivals=[]
+var roster={}
+var hits=[]
+var last_foe=-1
+var last_model=-1
+var last_shot=0
+var last_axis=Basis.IDENTITY
+var boom
+var burst_pool=[]
+var fx_slot=0
 var gems=[]
 var id_counter=0
 var bank_time=0.
 var last_burst=Vector3.ZERO
+var pending=null
+
+# Fixed casts make a rematch consistent, while each new wave changes the lead.
+static func lineup(player,round_index):
+ var casts=[
+  [6,3,5,4,7], [3,5,6,7,4], [5,4,3,6,7],
+  [0,1,7,2], [2,7,0,1], [1,2,7,0], [0,7,1,2],
+  [3,0,6,1,4,2,5], [7,6,0,3,1,5,2,4]
+ ]
+ var pool=casts[player]
+ var ids=[]
+ for j in 3:ids.append(pool[posmod((round_index-1)*2+j,pool.size())])
+ return ids
+
+func make_rival(id):
+ var jet=sim.victory.escort_assets[id].instantiate()
+ for part in jet.get_children():
+  if part.name=="Gear" or part.name.begins_with("Charm"):part.hide()
+ # Retain the original surface textures, camouflage, silhouettes and canopy.
+ jet.scale=Vector3.ONE*1.63
+ jet.set_meta("model",id)
+ var burn=jet.get_node("Burn")
+ var box=burn.get_aabb()
+ for side in ([0] if id==6 else [-1,1]):
+  var light=Sprite3D.new()
+  light.texture=sim.vapor.smoke_tex
+  light.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+  light.modulate=Color(1.,.55,.17,.88)
+  light.shaded=false
+  light.pixel_size=.043
+  light.cast_shadow=0
+  burn.add_child(light)
+  light.position=box.get_center()+Vector3(side*(box.size.x*.5-.45),0,.23)
+ return jet
+
+func cast_wave():
+ for rival in rivals:rival.hide()
+ rivals=[]
+ for id in lineup(sim.selected,wave):
+  if not roster.has(id):
+   var o=make_rival(id)
+   add_child(o)
+   roster[id]=o
+  rivals.append(roster[id])
 
 func init(s):
  sim=s
+ boom=AudioStreamPlayer.new()
+ boom.stream=preload("res://audio/burst.wav")
+ boom.volume_db=-5.
+ add_child(boom)
  tint=P.mat("3bdccd",.23,.26,.75)
  gold=P.mat("ffb234",.07,.4,.85)
  red=P.mat("f12d46",.31,.38,.35)
- # A crimson display livery keeps rivals recognizable in the close-up replay.
- var display_art=load("res://art/jet8.glb")
  for i in 3:
-  var o=display_art.instantiate()
-  add_child(o)
-  for child in o.get_children():
-   if child.name=="Gear" or child.name.begins_with("Charm"):child.hide()
-  var skin=o.get_node("Body")
-  for j in skin.mesh.get_surface_count():
-   var m=skin.mesh.surface_get_material(j)
-   if not m:continue
-   if m.albedo_texture:
-    var finish=m.duplicate()
-    finish.albedo_color=Color(["ff3831","ff563a","ff284c"][i])
-    finish.metallic=.29
-    finish.roughness=.44
-    finish.emission_enabled=true
-    finish.emission=Color("7e140c")
-    finish.emission_energy_multiplier=.27
-    skin.set_surface_override_material(j,finish)
-   elif m.emission_enabled:skin.set_surface_override_material(j,red)
-  o.scale=Vector3.ONE*1.63
-  rivals.append(o)
   var gem=P.node(self)
   var hoop=TorusMesh.new()
   hoop.outer_radius=23
@@ -73,12 +109,17 @@ func init(s):
  clear()
 
 func clear():
+ pending=null
+ if sim.bay:sim.bay.reset(sim.crew.size())
  for o in rivals+gems:o.hide()
  for s in shots+effects:s.o.queue_free()
  targets.clear()
  shots.clear()
  effects.clear()
  lock=-1
+ hits.clear()
+ for fx in burst_pool:fx.hide()
+ if boom.playing:boom.stop()
 
 func reset():
  clear()
@@ -100,17 +141,21 @@ func reset():
  timer=0.
  alarm=0.
  bank_time=sim.yaw
- if sim.mode==2:spawn()
+ if sim.mode==2:
+  if burst_pool.is_empty():
+   for i in 3:burst_pool.append(Burst.new().make(self,sim.vapor.smoke_tex))
+  spawn()
 
 func spawn():
  wave+=1
  timer=0.
  next=3.6-(wave-1)*.8
+ if not practice:cast_wave()
  targets=[]
  for i in 3:
   var o=gems[i] if practice else rivals[i]
   o.visible=true
-  targets.append({"o":o,"lane":[0,-1,1][i],"life":4,"i":i})
+  targets.append({"o":o,"lane":[0,-1,1][i],"life":4,"i":i,"model":-1 if practice else o.get_meta("model")})
  move_objects()
 
 func move_objects():
@@ -130,7 +175,7 @@ func move_objects():
   else:e.o.rotation=Vector3(.1*sin(a),-bank_time-.28*cos(a),.58*cos(a)+p.bank*.27)
 
 func key(k):
- if sim.state!="flying" or sim.mode==1 or sim.stunt or sim.dialog!="":return
+ if sim.state!="flying" or sim.mode==1 or sim.stunt or sim.dialog!="" or sim.reel.active or sim.victory.active or sim.departing():return
  if k==KEY_J:
   if practice and targets.is_empty():spawn()
   lock=lock+1 if lock<targets.size()-1 else -1
@@ -151,12 +196,22 @@ func key(k):
  elif k==KEY_K or k==KEY_L:
   if delay>0:return
   if ammo<=0:sim.show_note("练习弹补充中" if practice else "导弹已用完 · G 机炮",1.);return
+  if sim.bay:
+   if pending!=null:return
+   pending=targets[lock] if k!=KEY_L and lock>=0 and lock<targets.size() else {}
+   delay=.32
+   sim.bay.requested=true
+   if sim.bay.amount==0.:sim.beep(265.,.17,460.)
+   return
+ else:return
+ emit_item(gun,targets[lock].o if lock>=0 and lock<targets.size() and k!=KEY_L else null)
+
+func emit_item(gun,chosen):
+ if not gun:
   ammo-=1
   if practice and ammo==0:refill=5.
-  delay=.32
+  if not sim.bay:delay=.32
   sim.update_pods()
- else:return
- var chosen=targets[lock].o if lock>=0 and lock<targets.size() and k!=KEY_L else null
  var side=1 if id_counter%2==0 else -1
  id_counter+=1
  var offset=sim.jet.basis*Vector3(side*3.6,-.5,-5.)
@@ -172,7 +227,7 @@ func add_art(s,side):
  art.build(sim,s,side)
  art.render_shot(sim,s,0.)
 
-func pop(e):
+func pop(e,shot_id=0):
  var o=e.o
  o.hide()
  var idx=targets.find(e)
@@ -181,16 +236,32 @@ func pop(e):
  targets.erase(e)
  count+=1
  last_burst=o.position
- sim.beep(550,.31,1250 if practice else 90)
- sim.show_note("收集水晶  +1" if practice else "击落  +1",1.)
- for i in 14:
-  effects.append({"o":P.sphere(self,gold if i%2==0 else red,o.position,3.6),"age":0.,"v":Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*69.})
+ sim.show_note("收集水晶  +1" if practice else "击落  "+sim.names[e.model],1.)
+ if practice:
+  sim.beep(550,.31,1250)
+  for i in 14:
+   effects.append({"o":P.sphere(self,gold if i%2==0 else red,o.position,3.6),"age":0.,"v":Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*69.})
+ else:
+  last_foe=e.i
+  last_model=e.model
+  last_shot=shot_id
+  last_axis=o.basis.orthonormalized()
+  var fx=burst_pool[fx_slot]
+  fx_slot=(fx_slot+1)%burst_pool.size()
+  hits.erase(fx)
+  fx.locate(last_burst,last_axis,count)
+  hits.append(fx)
+  fx.seek(0.,sim.camera)
+  if sim.sound and DisplayServer.get_name()!="headless":boom.play()
  if not practice and targets.is_empty():
   warn=0.
   incoming=0.
   next=1.6
 
 func tick(dt):
+ for fx in hits.duplicate():
+  fx.seek(fx.time+dt,sim.camera)
+  if not fx.visible:hits.erase(fx)
  timer+=dt
  bank_time=lerpf(bank_time,sim.yaw,1.-exp(-dt*.64))
  move_objects()
@@ -204,6 +275,16 @@ func tick(dt):
  if refill>0.:
   refill-=dt
   if refill<=0:ammo=sim.crew.size();sim.update_pods();sim.show_note("练习弹已补满")
+ if sim.bay:
+  sim.bay.step(dt,ammo)
+  if pending!=null and sim.bay.amount>=1.:
+   var item=pending
+   pending=null
+   sim.bay.requested=false
+   sim.bay.hold=sim.bay.HOLD
+   if item.is_empty():emit_item(false,null)
+   elif item in targets:emit_item(false,item.o)
+   else:sim.show_note("目标已消失",.8)
  if not practice:
   next-=dt
   if targets.is_empty():
@@ -254,7 +335,7 @@ func tick(dt):
    for e in targets:
     if e.o==s.target and done or not s.target and Geometry3D.get_closest_point_to_segment(e.o.position,before,o.position).distance_to(e.o.position)<61:
      e.life-=1 if s.gun else 4
-     if e.life<=0:pop(e)
+     if e.life<=0:pop(e,s.o.get_instance_id())
      done=true
      break
   if done:o.queue_free();shots.erase(s)
