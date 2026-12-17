@@ -18,6 +18,11 @@ Windows/*.exe
 Previews/shot*.png
 Previews/frames.png
 Previews/更新演示.webp
+# Packed Blender sources and preview boards are versioned. Individual camera
+# renders, working textures and high-poly exchange exports stay local.
+/Blender/**/*.png
+/Blender/**/*.glb
+*.blend[0-9]*
 __pycache__/
 *.pyc
 node_modules/

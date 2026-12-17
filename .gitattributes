@@ -6,6 +6,7 @@
 *.import text eol=lf
 *.uid text eol=lf
 *.glb binary
+*.blend binary
 *.png binary
 *.jpg binary
 *.webp binary

@@ -170,7 +170,7 @@ func slot(i):
  return Vector3([-.26,.26,-.765,.765][i],-.57,slot_z)
 
 func repaint(id,paint):
- var base=Color(["86919d","9eacb9","8196a7","879098","acb4bb","98a3af","717d89","819ab0","cedde7"][id])
+ var base=Color(["86919d","727e90","8196a7","879098","acb4bb","98a3af","717d89","819ab0","cedde7"][id])
  skin.albedo_color=base*[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
  skin.metallic=.58 if paint>=3 else .24
 

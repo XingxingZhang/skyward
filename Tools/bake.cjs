@@ -48,6 +48,8 @@ function pack({parts,mats},id){
  for(let f of ['three.min.js','models.js','thumbs.js'])await page.addScriptTag({path:path.join(src,f)})
  await page.addScriptTag({path:path.join(__dirname,'firebird.js')})
  for(let i=process.argv.includes('--bonus')?8:0;i<9;i++){
+  // Preserve the Blender airframes and thumbnails during a fleet rebuild.
+  if(i<3 && fs.existsSync(path.join(out,'jet'+i+'.glb')))continue
   const data=await page.evaluate(id=>{
    const bonus=id===8?newFirebird():null,plane=bonus?bonus.p:aircraft(id),{gear,jets,pods,sweep}=plane.userData
    plane.updateMatrixWorld(true)
