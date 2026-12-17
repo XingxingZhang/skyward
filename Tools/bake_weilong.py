@@ -2,6 +2,7 @@
 blender -b Blender/J-20.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/J-35A/J-35A.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/J-16/J-16.blend --python-exit-code 1 -P Tools/bake_weilong.py
+blender -b Blender/F-14/F-14.blend --python-exit-code 1 -P Tools/bake_weilong.py
 """
 from collections import defaultdict
 from pathlib import Path
@@ -13,7 +14,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 airframe = Path(bpy.data.filepath).stem
-plane_index = {'J-20':0,'J-35A':1,'J-16':2}[airframe]
+plane_index = {'J-20':0,'J-35A':1,'J-16':2,'F-14':4}[airframe]
 TARGET = ROOT / f'Game/art/jet{plane_index}.glb'
 source = TARGET.read_bytes()
 length = struct.unpack_from('<I',source,12)[0]
@@ -50,6 +51,9 @@ def copy_acc(i,align_glow=False):
         elif plane_index==2:
             xyz[:,1]+=-.226-(xyz[:,1].min()+xyz[:,1].max())*.5
             xyz[:,2]+=8.925-(xyz[:,2].min()+xyz[:,2].max())*.5
+        elif plane_index==4:
+            xyz[:,0]+=np.sign(xyz[:,0])*1.723-(xyz[:,0].min()+xyz[:,0].max())*.5
+            xyz[:,1]+=-.105-(xyz[:,1].min()+xyz[:,1].max())*.5
         return accessor(xyz)
     acc['bufferView']=copy_view(acc['bufferView'])
     gl['accessors'].append(acc)
@@ -69,23 +73,28 @@ def accessor(arr,indices=False):
 
 # Keep the original animated meshes and their material IDs stable across bakes.
 for image in gl['images']:
-    if plane_index in (1,2):
+    if plane_index in (1,2,4):
         packed=bpy.data.images[image['name']+'.png'].packed_file
         image['bufferView']=append(packed.data)
     else:
         image['bufferView']=copy_view(image['bufferView'])
+replace={'Body','Swing0','Swing1'} if plane_index==4 else {'Body'}
+targets={}
 for mesh in gl['meshes']:
-    if mesh['name']=='Body':
-        body=mesh
-        body['primitives']=[]
+    if mesh['name'] in replace:
+        targets[mesh['name']]=mesh
+        mesh['primitives']=[]
         continue
     for p in mesh['primitives']:
         p['indices'] = copy_acc(p['indices'])
-        p['attributes'] = {k:copy_acc(i,plane_index in (1,2) and mesh['name']=='Burn' and k=='POSITION')
+        p['attributes'] = {k:copy_acc(i,plane_index in (1,2,4) and mesh['name']=='Burn' and k=='POSITION')
                            for k,i in p['attributes'].items()}
 
 gl['materials']=gl['materials'][:16]
 slots={1:1,2:4,3:6,16:7,17:8}
+if plane_index==4:
+    slots={1:1,2:4,3:7,16:5,17:8}
+assert set(targets)==replace
 for mat in sorted(bpy.data.materials,key=lambda m:m.name):
     if not mat.name[:2].isdigit(): continue
     key=int(mat.name[:2])
@@ -101,6 +110,9 @@ for mat in sorted(bpy.data.materials,key=lambda m:m.name):
     gl['materials'].append(desc)
 
 scene=bpy.context.scene
+if plane_index==4:
+    # Bake the open pose in aircraft space. Each wing is rotated once by the game.
+    scene.frame_set(1)
 objects=[]
 for obj in scene.objects:
     if obj.type not in ('MESH','CURVE'): continue
@@ -111,7 +123,10 @@ for obj in scene.objects:
     for mod in obj.modifiers:
         if mod.type=='SUBSURF':
             mod.levels=2 if obj.name.startswith(('机身 ','肩部与进气口')) else 1
-            if plane_index==2 and obj.name.startswith('肩部与进气口'):
+            if plane_index in (2,4) and obj.name.startswith('肩部与进气口'):
+                mod.levels=1
+            # The F-14 fuselage cage already samples 28 segments per half section.
+            if plane_index==4 and obj.name.startswith('机身 '):
                 mod.levels=1
     if obj.type=='MESH':
         # Preserve silhouettes and spend fewer polygons on thin trim.
@@ -122,16 +137,18 @@ for obj in scene.objects:
             ratio=.85
         elif obj.name.startswith(('尾部饰片','环形接缝','拉丝环带','暗色环带','内壁','内衬环','金属接缝','拉丝金属段')):
             ratio=.18
-        elif plane_index==2 and obj.data.name.startswith('Sphere'):
+        elif plane_index in (2,4) and obj.data.name.startswith('Sphere'):
             ratio=.22
         # Keep the shared edge of the nose and paint intact in high-contrast liveries.
-        if not (plane_index in (1,2) and obj.name.startswith('机身 ')):
+        if not (plane_index in (1,2,4) and obj.name.startswith('机身 ')):
             obj.modifiers.new('Game LOD','DECIMATE').ratio=ratio
     objects.append(obj)
 bpy.context.view_layer.update()
 deps=bpy.context.evaluated_depsgraph_get()
 batches=defaultdict(list)
 for obj in objects:
+    part=obj.get('flight_mesh','Body')
+    assert part in targets, (obj.name,part)
     inst=obj.evaluated_get(deps)
     mesh=inst.to_mesh()
     mesh.transform(inst.matrix_world)
@@ -148,18 +165,21 @@ for obj in objects:
         ids=np.array([tags[t.material_index] for t in mesh.loop_triangles if t.area>1e-10])
         for tag in np.unique(ids):
             ii=triangles[ids==tag].ravel()
-            batches[int(tag)].append(np.column_stack((pos[loops[ii]],n[ii],uv[ii])))
+            batches[part,int(tag)].append(np.column_stack((pos[loops[ii]],n[ii],uv[ii])))
     inst.to_mesh_clear()
 
 total=0
-for slot,parts in sorted(batches.items()):
+for (part,slot),parts in sorted(batches.items()):
     corners=np.concatenate(parts)
     assert np.isfinite(corners).all()
     vs,idx=np.unique(corners,axis=0,return_inverse=True)
     attrs=dict(POSITION=accessor(vs[:,:3]),NORMAL=accessor(vs[:,3:6]),TEXCOORD_0=accessor(vs[:,6:]))
-    body['primitives'].append(dict(material=slot,attributes=attrs,indices=accessor(idx,True)))
+    targets[part]['primitives'].append(dict(material=slot,attributes=attrs,indices=accessor(idx,True)))
     total+=idx.size//3
-assert {1,4,6}.issubset(batches) and total>15000
+assert {slots[1],slots[2],slots[3]}.issubset({slot for part,slot in batches}) and total>15000
+assert all(mesh['primitives'] for mesh in targets.values())
+if plane_index==4:
+    assert all((part,4) in batches for part in ('Swing0','Swing1'))
 gl['asset']['generator']=f'Skyward | Blender {airframe} flight model'
 gl['buffers'][0]['byteLength']=len(data)
 doc=json.dumps(gl,separators=(',',':')).encode()

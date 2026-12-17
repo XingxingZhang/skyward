@@ -69,6 +69,9 @@ var gate=0
 var boost=0.
 var sweep=0.
 var fold=false
+# Mirrors the Blender wing origins and the open-to-swept animation.
+const F14_PIVOT=Vector3(3.08,0,1.03)
+const F14_ARC=.855
 var roll_angle=0.
 var roll=0
 var spin_time=0.
@@ -103,14 +106,16 @@ func _ready():
  victory.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
  paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
- if "--j16-preview" in OS.get_cmdline_user_args():preview_plane=2
+ if "--f14-preview" in OS.get_cmdline_user_args():preview_plane=4
+ elif "--j16-preview" in OS.get_cmdline_user_args():preview_plane=2
  elif "--j35a-preview" in OS.get_cmdline_user_args():preview_plane=1
  elif "--j20-preview" in OS.get_cmdline_user_args():preview_plane=0
  if preview_plane>=0:
   selected=preview_plane
   paint=0
   az=-2.14
-  elevation=[.32,.39,.335][selected]
+  elevation={0:.32,1:.39,2:.335,4:.51}[selected]
+  if selected==4:az=-2.03
  quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
  sound=opt.get_value("game","sound",true)
  world=World.new()
@@ -343,11 +348,12 @@ func update_pods():
 func wings(dt):
  if selected!=4:return
  sweep=move_toward(sweep,1. if fold else 0.,dt*.8)
+ var angle=F14_ARC*smoothstep(0.,1.,sweep)
  for i in 2:
   var side=-1 if i==0 else 1
   var root=jet.get_node("Swing%d"%i)
-  var pivot=Vector3(side*3.08,0,1.03)
-  var basis=Basis(Vector3.UP,-side*.79*sweep)
+  var pivot=Vector3(side*F14_PIVOT.x,0,F14_PIVOT.z)
+  var basis=Basis(Vector3.UP,-side*angle)
   root.transform=Transform3D(basis,pivot-basis*pivot)
   for j in range(i,crew.size(),2):
    var off=crew[j].get_meta("home")-pivot

@@ -9,12 +9,13 @@ func run():
  root.add_child(v)
  var id=1 if "--j35a-preview" in OS.get_cmdline_user_args() else 0
  if "--j16-preview" in OS.get_cmdline_user_args():id=2
+ if "--f14-preview" in OS.get_cmdline_user_args():id=4
  var jet=load("res://art/jet%d.glb"%id).instantiate()
  v.add_child(jet)
- for o in jet.get_children():o.visible=o.name=="Body"
+ for o in jet.get_children():o.visible=o.name in ["Body","Swing0","Swing1"]
  var cam=Camera3D.new()
  cam.projection=Camera3D.PROJECTION_ORTHOGONAL
- cam.size=13.1 if id==2 else 12.2
+ cam.size=14.2 if id==4 else 13.1 if id==2 else 12.2
  v.add_child(cam)
  cam.position=Vector3(-30,20,-6)
  cam.look_at(Vector3(0,.25,0))

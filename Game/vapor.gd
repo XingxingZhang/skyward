@@ -66,13 +66,15 @@ func update(p,dt):
  prev=name_fx
  show()
  var s=p.slow if p.stunt else sin(PI*p.spin_time)
- var tips=[Vector2(6.85,7.25),Vector2(6.82,4.64),Vector2(7.63,5.98),Vector2(6.68,3.43),Vector2(9.63,4.33),Vector2(6.32,3.),Vector2(5.72,2.86),Vector2(7.37,3.02),Vector2(9.26,3.79)]
+ var tips=[Vector2(6.85,7.25),Vector2(6.82,4.64),Vector2(7.63,5.98),Vector2(6.68,3.43),Vector2(9.817,3.106),Vector2(6.32,3.),Vector2(5.72,2.86),Vector2(7.37,3.02),Vector2(9.26,3.79)]
  var center=tips[p.selected]
  ribbon.clear_surfaces()
  for i in 2:
   var sign2=i*2-1
   var tip=Vector3(center.x*sign2,[.01,.01,-.025][p.selected] if p.selected<3 else .11,center.y)
-  if p.selected==4:tip=p.jet.get_node("Swing%d"%i).transform*tip
+  if p.selected==4:
+   tip.y=.034
+   tip=p.jet.get_node("Swing%d"%i).transform*tip
   var v=p.jet.basis*tip
   var color=colors[i]
   var buf=trails[i]
