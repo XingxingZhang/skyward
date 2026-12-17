@@ -1,44 +1,51 @@
-# 凌空 SKYWARD II · v2.8
+# 凌空 SKYWARD II · v2.9
 
-在碧海群岛和雪岭峡湾之间飞行。你可以从跑道起飞，也可以直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
+在碧海群岛和雪岭峡湾之间飞行。从跑道起飞，或直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
-**本版更新**　歼-20、歼-35A 和歼-16 换上了用 Blender 重新制作的机身、座舱和涂装。歼-16 在机库和自由飞行中都会显示翼下外挂，试玩入口与常规启动的外观一致。
+[![下载 Windows 通用安装包 · v2.9](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.9/Skyward-Setup-v2.9.exe)
 
-[![下载 Windows 通用安装包 · v2.8](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Setup-v2.8.exe)
+[免安装版](#开始游戏)　·　[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
 
-[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
+## F-14 雄猫 · 可变后掠翼
 
-![游戏实拍，歼-16 带翼下外挂飞过云层](Previews/J-16-Blender.png)
+**v2.9 重新制作了 F-14 的双座座舱、固定翼根和左右外翼。** 在机库选择第 5 架飞机，按 **V** 展开或收拢机翼。飞行中也可以切换，收展途中再按一次，机翼会从当前位置反向转动。
 
-## 三款 Blender 重制机型
+[![游戏实录，F-14 在云层上方从展翼切换至后掠，再平滑展开](Previews/F-14-flight.webp)](Previews/F-14-sweep.mp4)
 
-机库前三架依次是歼-20、歼-35A 和歼-16。点击机型卡片，按 **H** 隐藏界面，拖动鼠标旋转，滚轮缩放。飞行中按 **6** 环绕观察、**1** 回到机后、**3** 进入座舱。
+[播放 8 秒实机视频](Previews/F-14-sweep.mp4)　·　[展开大图](Previews/F-14-open.png)　·　[后掠大图](Previews/F-14-swept.png)
 
-下方是 Blender 多角度渲染。点击图片查看大图，点击「游戏画面」对照实时效果。
-
-| 歼-20 · 威龙 | 歼-35A · 苍鹰 | 歼-16 · 潜龙 |
-| :---: | :---: | :---: |
-| [![歼-20 的鸭翼、三角主翼与双垂尾](Blender/J-20-preview.jpg)](Blender/J-20-preview.jpg) | [![歼-35A 的梯形主翼、平尾和灰色涂装](Blender/J-35A/J-35A-preview.jpg)](Blender/J-35A/J-35A-preview.jpg) | [![歼-16 的双座舱盖、双垂尾和中央尾锥](Blender/J-16/J-16-preview.jpg)](Blender/J-16/J-16-preview.jpg) |
-| [游戏画面](Previews/J-20.png) · [翻滚视频](Previews/J-20.mp4) | [游戏画面](Previews/J-35A.png) · [机库](Previews/J-35A-机库.png) | [游戏画面](Previews/J-16-Blender.png) · [翻滚视频](Previews/J-16-Blender.mp4) |
-
-![歼-16 的机库选机界面](Previews/J-16-机库.png)
+想看清翼形变化，在机库按 **T** 选择「空中开局」，按 **Enter** 起飞，再按 **6** 进入环绕视角。拖动鼠标转到斜上方，滚轮拉近，按 **V** 切换。按 **1** 回到机后，按 **3** 进入座舱。
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.8.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
+**推荐安装版**　双击 `Skyward-Setup-v2.9.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
 **免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。
 
 | 电脑类型 | 下载 |
 | --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.8/Skyward-Windows-ARM64.zip) |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.9/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.9/Skyward-Windows-ARM64.zip) |
 
 需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
 
 首次启动会根据显卡和内存选择画质。点击机库右上角的「画质」可切换流畅、均衡、精细。按 **T** 选择跑道起飞或空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
 
-![F-14 雄猫展开机翼飞越碧海群岛](Previews/F-14.png)
+![游戏机库中的新版 F-14，左侧可见机翼收展按钮](Previews/F-14-hangar.jpg)
+
+## 四款 Blender 重制机型
+
+点击下方渲染图查看大图，或打开对应的游戏截图，对照机库和飞行中的效果。
+
+| F-14 · 雄猫 | 歼-20 · 威龙 |
+| :---: | :---: |
+| [![F-14 展开、过渡与后掠三种姿态](Blender/F-14/F-14-preview.jpg)](Blender/F-14/F-14-preview.jpg) | [![歼-20 的鸭翼、三角主翼与双垂尾](Blender/J-20-preview.jpg)](Blender/J-20-preview.jpg) |
+| [展开](Previews/F-14-open.png) · [后掠](Previews/F-14-swept.png) | [游戏画面](Previews/J-20.png) · [机腹](Previews/J-20-机腹.png) · [翻滚视频](Previews/J-20.mp4) |
+
+| 歼-35A · 苍鹰 | 歼-16 · 潜龙 |
+| :---: | :---: |
+| [![歼-35A 的梯形主翼、平尾和灰色涂装](Blender/J-35A/J-35A-preview.jpg)](Blender/J-35A/J-35A-preview.jpg) | [![歼-16 的双座舱盖、双垂尾和中央尾锥](Blender/J-16/J-16-preview.jpg)](Blender/J-16/J-16-preview.jpg) |
+| [游戏画面](Previews/J-35A.png) · [机库](Previews/J-35A-机库.png) | [游戏画面](Previews/J-16-Blender.png) · [机库](Previews/J-16-机库.png) · [翻滚视频](Previews/J-16-Blender.mp4) |
 
 ## 游戏特色
 
@@ -58,28 +65,32 @@
 - world.gd、land.gdshader、sky.gdshader、apron.gdshader 构建天空、海面、地形与机场。
 - cockpit.gd、instruments.gd 创建立体座舱和三块 SubViewport 仪表。
 - interface.gd、arcade.gd 和 vapor.gd 分别实现 HUD、街机模式及特效。
-- Tools/bake.cjs 可选，默认保留三架 Blender 机型，用于从相邻的 `Skyward/src`（旧版网页工程，未随本仓库发布）的 V1 原创模型重新生成 GLB，依赖 Node、Playwright、Chrome 和 sharp。Three.js 声明见 Tools/LICENSE-three.txt。
+- Tools/bake.cjs 可选，默认保留四架 Blender 机型，用于从相邻的 `Skyward/src`（旧版网页工程，未随本仓库发布）的 V1 原创模型重新生成 GLB，依赖 Node、Playwright、Chrome 和 sharp。Three.js 声明见 Tools/LICENSE-three.txt。
 - Tools/runway_qa.gd 检查起飞、刹车、跑道边界、重试、起落架、延迟计时、模式衔接及空中开局。
 - Tools/qa.gd 验证 8 个机型与 6 种视角、两条地图航线、特技动作和对战结算。
+- Tools/f14_qa.gd 检查 F-14 的机翼对称性、转轴、收展途中反向、涂装和切换机型后的复位。
 
 ## Blender 模型与试玩入口
 
-下载可编辑的 Blender 5.2 工程：[歼-20](Blender/J-20.blend) · [歼-35A](Blender/J-35A/J-35A.blend) · [歼-16](Blender/J-16/J-16.blend)。贴图与棚灯环境已打包。游戏使用单独优化的模型，玩家无需安装 Blender。
+可编辑的 Blender 5.2 工程包括 [F-14](Blender/F-14/F-14.blend) · [歼-20](Blender/J-20.blend) · [歼-35A](Blender/J-35A/J-35A.blend) · [歼-16](Blender/J-16/J-16.blend)。贴图与棚灯环境已打包。游戏使用单独优化的模型，玩家无需安装 Blender。
+
+在 F-14 工程中按空格播放机翼动画。第 1 帧为展开，第 44 帧为过渡，第 64 帧为后掠，第 128 帧回到展开。
 
 要直达指定机型，在游戏所在目录用 PowerShell 运行下面任一行。进入自由飞行后默认从机外观察。
 
 ```powershell
+.\Skyward-II.exe -- --f14-preview
 .\Skyward-II.exe -- --j20-preview
 .\Skyward-II.exe -- --j35a-preview
 .\Skyward-II.exe -- --j16-preview
 ```
 
-开发者可以用 Blender 5.2 打开上述工程，修改后以原名保存，再用 [模型导出脚本](Tools/bake_weilong.py) 更新对应的游戏外观。请保留仓库中的原有游戏 GLB，脚本会沿用其中的动画节点。以歼-16 为例，以下命令在仓库根目录运行，需要将 Blender 和 Godot 加入 PATH。
+开发者可以用 Blender 5.2 打开上述工程，修改后以原名保存，再用 [模型导出脚本](Tools/bake_weilong.py) 更新对应的游戏外观。请保留仓库中的原有游戏 GLB，脚本会沿用其中的动画节点。以 F-14 为例，以下命令在仓库根目录运行，需要将 Blender 和 Godot 加入 PATH。
 
 ```powershell
-blender -b Blender/J-16/J-16.blend --python-exit-code 1 -P Tools/bake_weilong.py
+blender -b Blender/F-14/F-14.blend --python-exit-code 1 -P Tools/bake_weilong.py
 godot --headless --path Game --import
-godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --j16-preview
+godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --f14-preview
 ```
 
 ## 本机重新导出
@@ -90,7 +101,7 @@ godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --j16-preview
 ./Tools/build-windows.ps1 -Editor 'C:\Godot\Godot_v4.6.1-stable_win64_console.exe'
 ```
 
-脚本运行六组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+脚本运行七组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
 推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 
