@@ -41,6 +41,7 @@ WelcomeLabel2=安装向导会为这台电脑选择 x64 或 ARM64 版本。%n%n�
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
+Source: "..\Skyward-Encoder.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\x64\Skyward-II.exe"; DestDir: "{app}"; Check: not IsArm64; Flags: ignoreversion
 Source: "..\..\dist\ARM64\Skyward-II.exe"; DestDir: "{app}"; Check: IsArm64; Flags: ignoreversion
 Source: "..\GODOT-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion

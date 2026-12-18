@@ -24,6 +24,63 @@ func press(key):
  e.keycode=key
  s._input(e)
 
+func check_shot_audio():
+ for i in r.shot_tracks.size():
+  var track=r.shot_tracks[i]
+  check(not track.times.is_empty(),"record shot audio "+str(i))
+  if track.times.is_empty():continue
+  check(track.player.stream==s.shot_sounds[i],"use live cue "+str(i))
+  var at=track.times[0]
+  r.seek(at-.05)
+  check(track.cursor==0,"seek before cue")
+  press(KEY_UP)
+  r.update(.02)
+  check(track.cursor==0,"not early")
+  r.update(.02)
+  check(track.cursor==1 and not track.player.playing,"advance muted cue")
+  s.sound=true
+  r.audio()
+  r.seek(at-.05)
+  r.update(.04)
+  check(track.cursor==1,"cue at playback speed")
+  if render:check(track.player.playing,"audible cue")
+  press(KEY_SPACE)
+  if render:check(track.player.stream_paused,"pause cue")
+  r.seek(r.duration())
+  check(not track.player.playing and track.cursor==track.times.size(),"no skipped cues")
+  press(KEY_SPACE)
+  press(KEY_DOWN)
+  s.sound=false
+  r.audio()
+ r.seek(0.)
+
+func check_export(whole,abort=false):
+ var key="export_full" if whole else "export_clips"
+ var pos=s.pos
+ var wins=s.victory.wins
+ var result=s.dialog
+ await shot("full_export_menu")
+ check(s.ui.taps.has(key),"export button")
+ if not s.ui.taps.has(key):return
+ s.ui.click(s.ui.taps[key].get_center())
+ var m=s.movie
+ check(m.busy,"start video "+m.message)
+ var tested=false
+ while m.busy:
+  await process_frame
+  s.ui.queue_redraw()
+  if m.progress>.05 and not tested:
+   tested=true
+   if abort:press(KEY_ESCAPE)
+   else:await shot("full_progress")
+ print("Movie ",m.path," ",m.message," progress ",m.progress)
+ check(s.pos==pos and wins==s.victory.wins and result==s.dialog and not r.active and s.camera.current,"restore after export")
+ if abort:check(m.path=="" and m.message=="","cancel video")
+ else:
+  check(m.path!="" and FileAccess.file_exists(m.path),"saved video")
+  await shot("full_saved")
+  press(KEY_ENTER)
+
 func check_recording(won):
  var label="win" if won else "loss"
  var elapsed=s.elapsed
@@ -41,6 +98,7 @@ func check_recording(won):
  check(r.active and r.full and r.phase==0. and r.shown.count==0,label+" start at opening")
  if not r.active or not r.full:return
  check(r.shown.wave==1 and r.shown.hp==5,label+" initial state")
+ if won:check_shot_audio()
  r.control(KEY_SPACE)
  r.update(.05)
  check(r.paused and r.phase==0.,"paused")
@@ -175,6 +233,10 @@ func run():
  s.action("skip")
  tick(2)
  await shot("score")
+ if render and "--video-check" in OS.get_cmdline_user_args():
+  await check_export(true,true)
+  await check_export(false)
+  await check_export(true)
  await check_recording(true)
  s.action("replay")
  check(r.active,"again")
@@ -200,6 +262,7 @@ func run():
   r.control(KEY_ESCAPE)
   check(s.dialog=="end" and s.camera.current,"loss dialog")
   await shot("loss_dialog")
+  if render and "--video-check" in OS.get_cmdline_user_args():await check_export(false)
   await check_recording(false)
   s.action("replay")
   check(r.active,"loss replay")
@@ -208,6 +271,7 @@ func run():
  check(r.clips.is_empty() and s.game.count==0 and s.camera.current,"restart")
  s.hangar()
  check(r.recording.is_empty() and r.events.is_empty(),"clear on hangar")
+ for track in r.shot_tracks:check(track.times.is_empty(),"clear shot audio")
  s.mode=2
  s.runway_start=true
  s.launch()
@@ -222,16 +286,38 @@ func run():
  if r.active:r.leave()
  s.action("recording")
  check(r.full and r.duration()>s.elapsed+7. and r.lead.get_node("Gear").visible,"runway recorded")
+ var idle=r.flight_sound
+ s.sound=true
+ r.audio()
  r.seek(4.)
+ s._process(.01)
+ check(s.voice.volume_db>idle.y+10. and s.voice.pitch_scale>idle.x,"engine spools up")
+ check(s.departure.wheel_sound.volume_db>-25.,"rolling sound")
+ press(KEY_SPACE)
+ s._process(.01)
+ check(s.voice.volume_db<=-79. and s.departure.wheel_sound.volume_db<=-79.,"pause loops")
+ press(KEY_SPACE)
+ r.scrubbing=true
+ s._process(.01)
+ check(s.voice.volume_db<=-79. and s.departure.wheel_sound.volume_db<=-79.,"scrub loops")
+ r.scrubbing=false
+ s._process(.01)
+ check(s.voice.volume_db>-20.,"resume engine")
+ s.sound=false
+ r.audio()
  await shot("full_runway")
  r.control(KEY_END)
  check(r.shown.wave==1 and not r.lead.get_node("Gear").visible,"transition to air")
+ check(r.flight_sound.w<=-79.,"wheels quiet after takeoff")
  r.leave()
  s.runway_start=false
  s.launch()
  tick(2)
  s.finish("测试结束")
  check(r.clips.is_empty() and r.available() and r.duration()<.2,"short battle without highlights")
+ if render and "--video-check" in OS.get_cmdline_user_args():
+  await check_export(true)
+  check(not s.ui.taps.has("export_clips"),"no empty montage")
  s.action("recording")
  check(r.full and r.shown.count==0,"short replay")
  r.leave()

@@ -85,6 +85,9 @@ func _draw():
  h=size.y
  taps.clear()
  if not sim.ready_jet:return
+ if sim.movie.busy or sim.movie.message!="":
+  export_status()
+  return
  if sim.reel.active:
   if sim.reel.full:full_replay()
   else:highlights()
@@ -386,9 +389,11 @@ func modal():
   var message="最佳用时    "+s.stamp(s.best) if s.mode==1 and s.best>0 else "本次飞行结束"
   if s.departing():message="沿中心线滑跑，提示变绿后按住 ↓ 起飞"
   if s.reel.available():
-   button("recording","观看完整录像    F",Rect2(cx-232,top+142,464,52),true)
+   button("recording","观看完整录像    F",Rect2(cx-232,top+142,300,52),true)
+   button("export_full","导出完整录像",Rect2(cx+80,top+142,152,52))
   if not s.reel.clips.is_empty():
-   button("replay","重看精彩瞬间    H",Rect2(cx-232,top+205,464,52))
+   button("replay","重看精彩瞬间    H",Rect2(cx-232,top+205,300,52))
+   button("export_clips","导出精彩瞬间",Rect2(cx+80,top+205,152,52))
   else:txt(message,cx,top+234,19,amber,.5,1)
  for i in rows.size():
   button(rows[i][0],rows[i][1],Rect2(cx-232,top+142+(4-rows.size()+i)*63,464,52),false,i==0,19)
@@ -466,8 +471,10 @@ func parade_ui():
   button("start","再战一次    R",Rect2(l+248,y+570,201,49))
   if sim.reel.available():
    button("recording","观看完整录像    F",Rect2(64,54,224,47),true)
+   button("export_full","导出完整录像",Rect2(300,54,149,47))
   if not sim.reel.clips.is_empty():
    button("replay","重看精彩瞬间    H",Rect2(64,112,224,47))
+   button("export_clips","导出精彩瞬间",Rect2(300,112,149,47))
   txt("W E L C O M E    H O M E",66,h-112,17,amber,0,1)
   txt("英雄归航",63,h-47,48,white,0,1)
   return
@@ -508,6 +515,28 @@ func parade_ui():
  txt("夜航  ·  极光之夜" if v.night else sim.names[sim.selected]+"    /    "+sim.views[sim.view],44,h-27,17,muted,0,1)
  txt("右键环顾" if first else "C   切换视角",w-45,h-27,16,white,1,1)
 
+
+func export_status():
+ var m=sim.movie
+ var cx=w*.5
+ var y=h*.5-132.
+ draw_rect(Rect2(0,0,w,h),Color("03091282"))
+ panel(Rect2(cx-294,y,588,264),Color("09182afa"),line,16)
+ var status="正在导出" if m.busy else "已导出" if m.path!="" else "未能导出"
+ txt(status+" · "+m.title,cx-254,y+57,25,white,0,1)
+ txt("MP4   /   720p   /   30 fps",cx+254,y+54,15,mint,1,1)
+ if m.busy:
+  txt("最小化将暂停导出，恢复窗口后继续。" if m.progress<1. else "正在保存视频…",cx-254,y+108,17,muted)
+  txt("%d%%"%floori(m.progress*100.),cx+254,y+108,21,amber,1,1)
+  draw_rect(Rect2(cx-254,y+131,508,6),Color("42556a"))
+  draw_rect(Rect2(cx-254,y+131,508*m.progress,6),amber)
+  button("cancel_export","取消导出    Esc",Rect2(cx-104,y+175,208,51))
+ else:
+  txt(m.message,cx,y+108,18,white,.5)
+  if m.path!="":
+   txt(m.path.get_file(),cx,y+143,16,muted,.5)
+   button("show_export","打开文件夹",Rect2(cx-253,y+175,245,51),false,true,18)
+  button("dismiss_export","返回结算    Enter",Rect2(cx+8 if m.path!="" else cx-122,y+175,245,51))
 
 func full_replay():
  var r=sim.reel

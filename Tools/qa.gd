@@ -33,6 +33,14 @@ func run():
   check(s.quality==level and s.world.sun.shadow_enabled==(level!=0),"quality switch")
  s.runway_start=false
  s.sound=false
+ var initial_view=Vector3(s.az,s.elevation,s.zoom)
+ check(initial_view.is_equal_approx(Vector3(-2.099,1.001,1.)),"initial hangar framing")
+ s.az=.1
+ s.elevation=.08
+ s.zoom=.7
+ s.auto_spin=true
+ s.action("reset")
+ check(initial_view.is_equal_approx(Vector3(s.az,s.elevation,s.zoom)) and not s.auto_spin,"hangar camera reset")
  # The J-16 shortcut and normal selection must show the same external artwork.
  s.preview_plane=2
  s.choose(2)

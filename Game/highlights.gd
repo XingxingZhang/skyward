@@ -18,6 +18,8 @@ const MAX_FRAMES=9000
 const SPEEDS=[.5,1.,1.5,2.,4.]
 var recording=[]
 var events=[]
+var flight_sound=Vector4(1.,-80.,1.,-80.)
+var shot_tracks=[]
 var recorded_types={}
 var scrubbing=false
 var record_start=0.
@@ -67,6 +69,12 @@ var smoke_tex
 
 func init(s):
  sim=s
+ # Independent channels let short cues overlap each other and the interface.
+ for i in 2:
+  var player=AudioStreamPlayer.new()
+  player.max_polyphony=4
+  add_child(player)
+  shot_tracks.append({"player":player,"times":PackedFloat64Array(),"cursor":0})
  music=AudioStreamPlayer.new()
  bloom_audio=AudioStreamPlayer.new()
  bloom_audio.stream=preload("res://audio/burst.wav")
@@ -101,6 +109,9 @@ func reset():
  flying_art.clear()
  recording.clear()
  events.clear()
+ for track in shot_tracks:
+  track.times.clear()
+  track.cursor=0
  recorded_types.clear()
  replay_fx.clear()
  parts.clear()
@@ -144,7 +155,7 @@ func snapshot():
  var gear=p.jet.get_node("Gear")
  return {"time":p.elapsed,"stamp":p.world.clock-record_start,"plane":p.jet.global_transform,"moving":moving,
   "gear":gear.transform if gear.visible else null,"burn":p.jet.get_node("Burn").visible,
-  "lightning":p.world.lightning,"hp":5 if p.departing() else a.hp,
+  "mix":p.flight_mix(false),"lightning":p.world.lightning,"hp":5 if p.departing() else a.hp,
   "axis":Basis.from_euler(Vector3(p.pitch,-p.yaw,0)),
   "wave":0 if p.departing() else a.wave,"count":a.count,"ammo":a.ammo,"boost":p.boost,
   "doors":p.bay.amount if p.bay else 0.,"releases":releases,"enemies":enemies,"types":types,"trails":trails,"shield":not p.departing() and a.shield>0.}
@@ -165,6 +176,10 @@ func duration():
 
 func available():
  return recording.size()>1 and duration()>0. and (sim.dialog=="end" or sim.victory.summary)
+
+func record_shot(kind):
+ # Timestamp the cue itself, even if the shot disappears between snapshots.
+ shot_tracks[kind].times.append(sim.world.clock-record_start)
 
 func record_burst(point,orientation,seq):
  events.append({"stamp":sim.world.clock-record_start,"point":point,"axis":orientation,"seq":seq})
@@ -351,6 +366,7 @@ func start(whole=false):
  cam.current=true
  if full:
   current={"type":"full","frames":recording}
+  for i in shot_tracks.size():shot_tracks[i].player.stream=sim.shot_sounds[i]
   speed_index=1
   rate=SPEEDS[speed_index]
   frame_cursor=0
@@ -375,7 +391,7 @@ func play(i):
  if current.type=="impact":
   blast.locate(current.impact,current.axis,current.seq)
   blast.hide()
- if DisplayServer.get_name()!="headless":music.play(index*LENGTH)
+ if not sim.movie.busy and DisplayServer.get_name()!="headless":music.play(index*LENGTH)
  audio()
  show_frame()
 
@@ -384,11 +400,15 @@ func audio():
  music.stream_paused=paused
  bloom_audio.stream_paused=paused
  bloom_audio.volume_db=-4. if sim.sound else -80.
+ for track in shot_tracks:
+  track.player.stream_paused=paused
+  if not sim.sound:track.player.stop()
 
 func leave():
  if not active:return
  music.stop()
  bloom_audio.stop()
+ for track in shot_tracks:track.player.stop()
  active=false
  paused=false
  full=false
@@ -419,6 +439,9 @@ func seek(seconds):
  phase=clampf(seconds,0.,duration())
  end_hold=0.
  bloom_audio.stop()
+ for track in shot_tracks:
+  track.player.stop()
+  track.cursor=track.times.bsearch(phase)
  # Jump in either direction without scanning all previous samples.
  var lo=0
  var hi=recording.size()-1
@@ -451,7 +474,13 @@ func update(dt):
  if full:
   var previous=phase
   phase=minf(duration(),phase+dt*rate)
-  if sim.sound and DisplayServer.get_name()!="headless":
+  var audible=sim.sound and DisplayServer.get_name()!="headless"
+  # Consume silent events too, so unmuting never replays a backlog.
+  for track in shot_tracks:
+   while track.cursor<track.times.size() and track.times[track.cursor]<=phase:
+    if audible:track.player.play()
+    track.cursor+=1
+  if audible:
    for event in events:
     if previous<event.stamp and phase>=event.stamp:bloom_audio.play()
   if phase>=duration():
@@ -519,7 +548,9 @@ func show_frame():
    o.position=a.enemies[j].origin.lerp(current.impact,u)
  for n in lead.get_node("Burn").get_children():n.scale.z=.78+sample.boost*.9+.053*sin(timecode*31.)
  sim.world.clock=record_start+timecode if full else backup.clock-(sim.elapsed-timecode)
- if full:sim.world.lightning=lerpf(a.lightning,b.lightning,u)
+ if full:
+  flight_sound=a.mix.lerp(b.mix,u)
+  sim.world.lightning=lerpf(a.lightning,b.lightning,u)
  sim.world.update_world(0.,p,-1)
  if full:
   follow_shot(axis,p)
@@ -595,7 +626,7 @@ func show_frame():
    draw_wake(current.shot,current.impact,frames)
   if not fx_fired:
    fx_fired=true
-   if sim.sound and DisplayServer.get_name()!="headless":bloom_audio.play()
+   if not sim.movie.busy and sim.sound and DisplayServer.get_name()!="headless":bloom_audio.play()
   blast.seek(.028+(phase-PEAK)*.83,cam)
  else:blast.hide()
  if (full or current.type=="pass") and sample.shield:

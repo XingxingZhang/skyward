@@ -218,7 +218,7 @@ func emit_item(gun,chosen):
  var o=P.node(self,sim.pos+offset)
  shots.append({"o":o,"target":chosen,"offset":offset,"age":0.,"gun":gun,"dir":-sim.jet.basis.z,"hostile":false})
  add_art(shots.back(),side)
- sim.beep(580 if gun else 850,.1 if gun else .41,80)
+ sim.shot_audio(gun)
 
 func add_art(s,side):
  var art=ShotVisual.new()

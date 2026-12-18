@@ -16,6 +16,7 @@ const Vapor=preload("res://vapor.gd")
 var vapor
 const Highlights=preload("res://highlights.gd")
 var reel
+var movie=preload("res://video_export.gd").new()
 const Homecoming=preload("res://homecoming.gd")
 var victory
 const Arcade=preload("res://arcade.gd")
@@ -51,8 +52,11 @@ var result=""
 var view=0
 var drag=false
 var auto_spin=false
-var az=-2.33
-var elevation=.18
+# Three-quarter overhead composition shared by startup and camera reset.
+const HANGAR_AZIMUTH=-2.099
+const HANGAR_ELEVATION=1.001
+var az=HANGAR_AZIMUTH
+var elevation=HANGAR_ELEVATION
 var zoom=1.
 var around=.62
 var look=Vector2.ZERO
@@ -85,11 +89,15 @@ var leaf_yaw=0.
 var lift=0.
 var arrival=0.
 var ready_jet=false
+var window_suspended=false
+var saved_frame_cap=0
+var saved_render_loop=true
 var clock=0.
 var crew=[]
 var best=0.
 var voice
 var cue
+var shot_sounds=[]
 var notice=""
 var notice_time=0.
 var mouse_last=Vector2.ZERO
@@ -132,6 +140,8 @@ func _ready():
  add_child(reel)
  vapor=Vapor.new()
  add_child(vapor)
+ movie.sim=self
+ add_child(movie)
  reel.init(self)
  game=Arcade.new()
  add_child(game)
@@ -188,6 +198,8 @@ func show_note(msg,duration=1.6):
  notice_time=duration
 
 func make_audio():
+ # Keep the original live cues and reuse the same samples during playback.
+ shot_sounds=[tone(850.,.41,80.),tone(580.,.1,80.)]
  voice=AudioStreamPlayer.new()
  cue=AudioStreamPlayer.new()
  add_child(voice)
@@ -211,6 +223,10 @@ func make_audio():
 
 func beep(freq=620.,duration=.14,finish=0.):
  if not sound or DisplayServer.get_name()=='headless':return
+ cue.stream=tone(freq,duration,finish)
+ cue.play()
+
+func tone(freq,duration,finish):
  var wave=AudioStreamWAV.new()
  wave.format=AudioStreamWAV.FORMAT_16_BITS
  wave.mix_rate=22050
@@ -223,8 +239,14 @@ func beep(freq=620.,duration=.14,finish=0.):
   phase+=TAU*lerpf(freq,finish if finish>0 else freq,v)/22050.
   samples.encode_s16(i*2,int(sin(phase)*6200*(1.-v)))
  wave.data=samples
- cue.stream=wave
- cue.play()
+ return wave
+
+func shot_audio(gun):
+ var kind=int(gun)
+ if mode==2:reel.record_shot(kind)
+ if sound and DisplayServer.get_name()!="headless":
+  cue.stream=shot_sounds[kind]
+  cue.play()
 
 func fleet_size():return 9 if victory.unlocked(4) else 8
 func paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
@@ -387,7 +409,13 @@ func update_port():
   return
  var aspect=get_viewport().get_visible_rect().size.aspect()
  var orbit=az+.16*arrival*arrival
- var radius=maxf(19.,35./aspect)*zoom*(1.16 if selected==4 else 1.075 if selected==2 else 1.)
+ # Preserve the 16:10 framing on wider screens and clear the bottom controls
+ # with the outer wings of the two widest silhouettes.
+ var overhead=smoothstep(.55,HANGAR_ELEVATION,elevation)
+ var scale_factor=1.16 if selected==4 else 1.075 if selected==2 else 1.
+ if selected==4:scale_factor+=.065*overhead
+ if selected==8:scale_factor+=.12*overhead
+ var radius=maxf(lerpf(19.,35./1.6,overhead),35./aspect)*zoom*scale_factor
  radius+=sin(elevation)*12*absf(cos(orbit))+.96*arrival
  camera.fov=44
  camera.near=.12
@@ -493,6 +521,15 @@ func finish(msg):
   reel.start()
 
 func action(key):
+ if key=="cancel_export":movie.cancel();return
+ if movie.busy:return
+ if movie.message!="":
+  if key=="show_export" and movie.path!="":OS.shell_show_in_file_manager(movie.path)
+  if key in ["dismiss_export","show_export"]:movie.dismiss()
+  return
+ if key in ["export_full","export_clips"]:
+  movie.begin(key=="export_full")
+  return
  match key:
   "departure":
    runway_start=not runway_start
@@ -520,7 +557,7 @@ func action(key):
   "spin":auto_spin=not auto_spin
   "reset":
    if examining:inspect_bay(false)
-   else:az=-2.33;elevation=.18;zoom=1.;auto_spin=false
+   else:az=HANGAR_AZIMUTH;elevation=HANGAR_ELEVATION;zoom=1.;auto_spin=false
   "quality":quality=(quality+1)%3;apply_quality();save_options()
   "paint":paint=(paint+1)%paint_count();set_finish();save_options()
   "honors":dialog="honors"
@@ -548,6 +585,12 @@ func action(key):
 
 func _input(e):
  if not ready_jet:return
+ if movie.busy or movie.message!="":
+  if e is InputEventKey and e.pressed and not e.echo:
+   if e.keycode==KEY_ESCAPE:action("cancel_export" if movie.busy else "dismiss_export")
+   elif e.keycode==KEY_ENTER and not movie.busy:action("dismiss_export")
+  if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:ui.click(e.position)
+  return
  if e is InputEventKey and e.pressed and not e.echo:
   var k=e.keycode
   if k==KEY_F11:action("full");return
@@ -641,11 +684,30 @@ func _input(e):
    else:look=(look+e.relative*.004).clamp(Vector2(-1.36,-.72),Vector2(1.36,.84))
   else:stick=((e.position-mouse_last)/105.).limit_length()
 
+# On Windows, the OpenGL translation layer can keep allocating frames while
+# a minimized window cannot present them. Stop drawing, but keep pumping OS
+# events so that restore, close and pending video exports still work.
+func suspend_window(minimized):
+ if window_suspended==minimized:return
+ window_suspended=minimized
+ if minimized:
+  saved_frame_cap=Engine.max_fps
+  saved_render_loop=RenderingServer.render_loop_enabled
+  RenderingServer.render_loop_enabled=false
+  Engine.max_fps=15 if saved_frame_cap==0 else mini(15,saved_frame_cap)
+  voice.volume_db=-80.
+  departure.wheel_sound.volume_db=-80.
+ else:
+  RenderingServer.render_loop_enabled=saved_render_loop
+  Engine.max_fps=saved_frame_cap
+
 func _exit_tree():
+ suspend_window(false)
  if is_instance_valid(voice):voice.stop()
  if is_instance_valid(cue):cue.stop()
 
 func _notification(what):
+ if movie and (movie.busy or movie.message!=""):return
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_jet and reel.active:
   reel.scrubbing=false
   if not ("--test" in OS.get_cmdline_user_args() or "--tour" in OS.get_cmdline_user_args()):reel.paused=true;reel.audio()
@@ -836,7 +898,24 @@ func render_flight(delta,dt):
     victory.begin(game.last_burst)
     reel.start()
 
+# Pitch and volume (dB) for engine and wheels. Replays use the external camera.
+func flight_mix(inside):
+ var pitch_scale=.59+speed/750.-slow*.33
+ var engine_db=(-16. if inside else -11.)+boost*4.-slow*4.
+ if departing():
+  pitch_scale=.49+thrust*.44+speed*.0012
+  engine_db=-26.+thrust*15.-(3. if inside else 0.)
+ var rolling=-25.+departure.rumble*20. if departure.rumble>.01 else -80.
+ return Vector4(pitch_scale,engine_db,.36+minf(speed,166.)*.003,rolling)
+
 func _process(delta):
+ # The headless display reports MINIMIZED even though no window exists.
+ if DisplayServer.get_name()!="headless":
+  suspend_window(DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_MINIMIZED)
+ if window_suspended:return
+ if movie.busy:
+  ui.queue_redraw()
+  return
  var dt=minf(.08,delta)
  if reel.active:
   reel.update(dt)
@@ -854,23 +933,22 @@ func _process(delta):
    update_port()
   else:update_flight(dt)
  var audible=sound and state=="flying" and dialog==""
- var engine_db=(-11. if view!=2 else -16.)+boost*4.-slow*4.
- voice.pitch_scale=.59+speed/750.-slow*.33
- if departing():
-  voice.pitch_scale=.49+thrust*.44+speed*.0012
-  engine_db=-26.+thrust*15.-(3. if view==2 else 0.)
+ var mix=reel.flight_sound if reel.full else flight_mix(view==2)
  if reel.active:
-  engine_db=-24.
-  voice.pitch_scale=.48+reel.rate*.31
+  if not reel.full:
+   mix.x=.48+reel.rate*.31
+   mix.y=-24.
+   mix.w=-80.
   audible=sound and not reel.paused and not reel.scrubbing
  elif victory.active:
-  engine_db-=11. if not victory.summary else 6.
+  mix.y-=11. if not victory.summary else 6.
   victory.audio()
  game.boom.stream_paused=dialog!="" or reel.active
- voice.volume_db=lerpf(voice.volume_db,engine_db if audible else -80.,1.-exp(-8.*dt))
+ voice.pitch_scale=mix.x
+ voice.volume_db=lerpf(voice.volume_db,mix.y if audible else -80.,1. if reel.full else 1.-exp(-8.*dt))
  var wheels=departure.wheel_sound
- wheels.pitch_scale=.36+minf(speed,166.)*.003
- wheels.volume_db=lerpf(wheels.volume_db,-25.+departure.rumble*20. if audible and departure.rumble>.01 else -80.,1.-exp(-10.*dt))
+ wheels.pitch_scale=mix.z
+ wheels.volume_db=lerpf(wheels.volume_db,mix.w if audible else -80.,1. if reel.full else 1.-exp(-10.*dt))
  ui.queue_redraw()
 
 func screenshots():

@@ -19,6 +19,9 @@ $expected = (Get-FileHash "$dist/$arch/Skyward-II.exe").Hash
 foreach ($pass in 1,2) {
     Invoke-TestProcess $setup.FullName $quiet
     if ((Get-FileHash $game).Hash -ne $expected) { throw "Wrong binary for $arch" }
+    if ((Get-FileHash "$dir/Skyward-Encoder.exe").Hash -ne (Get-FileHash "$dist/$arch/Skyward-Encoder.exe").Hash) {
+        throw 'Missing or incorrect video encoder'
+    }
     foreach ($folder in 'DesktopDirectory','Programs') {
         $link = Join-Path ([Environment]::GetFolderPath($folder)) '凌空 SKYWARD II.lnk'
         if (!(Test-Path $link)) { throw "Missing shortcut $link" }

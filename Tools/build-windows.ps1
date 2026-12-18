@@ -8,6 +8,10 @@ $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot/.."
 $version = (Select-String '^config/version="(\d+\.\d+)"' Game/project.godot).Matches[0].Groups[1].Value
 $dist = (New-Item -ItemType Directory -Force dist).FullName
+# .NET Framework is part of Windows 10/11. AnyCPU runs natively on both targets.
+$encoder = Join-Path $PWD 'Windows/Skyward-Encoder.exe'
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe /platform:anycpu "/out:$encoder" "$PSScriptRoot\ReplayEncoder.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Video encoder compilation failed' }
 function Invoke-GodotBuild {
     param([string]$Step, [string[]]$Options)
     $log = "$dist/$Step.log"
@@ -41,7 +45,7 @@ foreach ($arch in 'x64','ARM64') {
         throw "Check the version in Game/export_presets.cfg"
     }
     $files = @($exe)
-    foreach ($file in 'GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt','飞行指南.md') {
+    foreach ($file in 'Skyward-Encoder.exe','GODOT-LICENSE.txt','GODOT-COPYRIGHT.txt','飞行指南.md') {
         Copy-Item -LiteralPath "Windows/$file" -Destination $out
         $files += "$out/$file"
     }

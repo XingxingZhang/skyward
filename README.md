@@ -1,14 +1,28 @@
-# 凌空 SKYWARD II · v2.10
+# 凌空 SKYWARD II · v2.11
 
 在碧海群岛和雪岭峡湾之间飞行。从跑道起飞，或直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
-[![下载 Windows 通用安装包 · v2.10](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.10/Skyward-Setup-v2.10.exe)
+[![下载 Windows 通用安装包 · v2.11](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Setup-v2.11.exe)
 
 [免安装版](#开始游戏)　·　[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
 
+## v2.11 · 完整回放与 MP4 导出
+
+空中对战结束后，在胜负结算页按 **F** 观看整局录像，按 **H** 重看自动剪辑的精彩瞬间。完整回放从跑道滑跑或空中开局开始，保留发动机、滑跑、发射和机炮音效。拖动进度条可以跳转，按空格暂停，按 **↑ / ↓** 切换 0.5 至 4 倍速。
+
+| 完整回放 | 结算页导出 |
+| :---: | :---: |
+| [![完整回放的时间线和击落标记](Previews/v2.11-replay.png)](Previews/v2.11-replay.png) | [![胜利结算页上的两种导出按钮](Previews/v2.11-export.png)](Previews/v2.11-export.png) |
+
+想保留这一局，请在离开结算页前点击 **导出完整录像** 或 **导出精彩瞬间**。游戏会将带立体声的 720p、30 帧/秒 MP4 保存到系统「视频」文件夹里的 `Skyward II` 目录。详见[导出指南](Windows/飞行指南.md#导出-mp4-视频)。
+
+机库默认以约 57° 俯角展示飞机，按 **0** 复位。本版还修复了部分 Windows 电脑最小化后内存持续增长的问题。导出过程中最小化窗口会暂停导出，恢复窗口后自动继续。
+
+[![机库选机界面的新俯视角度](Previews/v2.11-hangar.jpg)](Previews/v2.11-hangar.jpg)
+
 ## v2.10 · F-22、F-35 和 Su-57
 
-这次用 Blender 重制了三款机型。进入机库，选择「原厂涂装」，按 **H** 隐藏界面，拖动鼠标即可从不同角度查看。三架飞机都保留了原来的选机位置。
+v2.10 用 Blender 重制了三款机型。进入机库，选择「原厂涂装」，按 **H** 隐藏界面，拖动鼠标即可从不同角度查看。三架飞机都保留了原来的选机位置。
 
 [![F-22、F-35 和 Su-57 的机库与飞行画面对照](Previews/Skyward-v2.10.jpg)](Previews/Skyward-v2.10.jpg)
 
@@ -20,14 +34,14 @@
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.10.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
+**推荐安装版**　双击 `Skyward-Setup-v2.11.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
-**免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。
+**免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。请将视频导出组件 `Skyward-Encoder.exe` 保留在同一目录。
 
 | 电脑类型 | 下载 |
 | --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.10/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.10/Skyward-Windows-ARM64.zip) |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Windows-ARM64.zip) |
 
 需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
 
@@ -120,7 +134,13 @@ godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --f14-preview
 ./Tools/build-windows.ps1 -Editor 'C:\Godot\Godot_v4.6.1-stable_win64_console.exe'
 ```
 
-脚本运行八组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+导出视频依赖随游戏分发的 Skyward-Encoder.exe，使用 Windows Media Foundation 编码 H.264 和 AAC。构建脚本会用 Windows 自带的 .NET Framework 编译器从 [ReplayEncoder.cs](Tools/ReplayEncoder.cs) 生成该组件。首次在编辑器内测试导出前可先执行一次上述构建，或单独运行以下命令。
+
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe /platform:anycpu /out:Windows\Skyward-Encoder.exe Tools\ReplayEncoder.cs
+```
+
+构建脚本运行八组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
 推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 
