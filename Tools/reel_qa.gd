@@ -12,12 +12,90 @@ func tick(n):
  for i in n:
   if s.dialog=="" and not r.active:s.update_flight(.05)
 func shot(name):
- if not render:return
+ if not render or (not name.begins_with("full_") and "--full-check" in OS.get_cmdline_user_args()):return
  s.ui.queue_redraw()
  await process_frame
  await process_frame
  await RenderingServer.frame_post_draw
  root.get_texture().get_image().save_png(path+"/"+name+".png")
+func press(key):
+ var e=InputEventKey.new()
+ e.pressed=true
+ e.keycode=key
+ s._input(e)
+
+func check_recording(won):
+ var label="win" if won else "loss"
+ var elapsed=s.elapsed
+ var position=s.pos
+ var wins=s.victory.wins
+ var old_time=s.world.clock
+ var clips=r.clips.size()
+ var score=s.game.count
+ check(r.available() and is_equal_approx(r.duration(),elapsed),label+" complete duration")
+ check(r.events.size()==score,label+" events")
+ await shot("full_"+label)
+ if render:
+  check(s.ui.taps.has("recording"),label+" button")
+ press(KEY_F)
+ check(r.active and r.full and r.phase==0. and r.shown.count==0,label+" start at opening")
+ if not r.active or not r.full:return
+ check(r.shown.wave==1 and r.shown.hp==5,label+" initial state")
+ r.control(KEY_SPACE)
+ r.update(.05)
+ check(r.paused and r.phase==0.,"paused")
+ r.control(KEY_RIGHT)
+ check(r.phase==5.,"forward")
+ r.control(KEY_END)
+ check(r.shown.count==score and r.shown.hp==s.game.hp,"last frame")
+ if won:check(r.shown.wave==3 and r.shown.count==9 and r.replay_fx.back().visible,"final event")
+ r.control(KEY_LEFT)
+ check(is_equal_approx(r.phase,r.duration()-5.),"rewind")
+ r.control(KEY_HOME)
+ check(r.shown.wave==1 and r.shown.count==0,"back to first wave")
+ if won:
+  for event in r.events:
+   r.seek(event.stamp)
+   check(r.shown.count==event.seq and r.replay_fx[0].visible,"event "+str(event.seq))
+  r.seek(r.events[0].stamp+.13)
+  await shot("full_seek")
+  if render:
+   var track=s.ui.taps.timeline
+   s.ui.click(track.get_center())
+   check(is_equal_approx(r.phase,r.duration()*.5),"timeline click")
+   var motion=InputEventMouseMotion.new()
+   motion.position=track.position+track.size*.25
+   s._input(motion)
+   var release=InputEventMouseButton.new()
+   release.button_index=MOUSE_BUTTON_LEFT
+   s._input(release)
+   check(not r.scrubbing and r.paused and is_equal_approx(r.phase,r.duration()*.25),"scrub while paused")
+ r.control(KEY_HOME)
+ press(KEY_SPACE)
+ press(KEY_UP)
+ r.update(.04)
+ check(is_equal_approx(r.phase,.06) and r.rate==1.5,"speed")
+ press(KEY_H)
+ check(s.ui.hide_reel,"hide")
+ press(KEY_H)
+ r.seek(2.1)
+ await shot("full_play_"+label)
+ press(KEY_ESCAPE)
+ check(not r.active and r.available() and s.camera.current,"exit to summary")
+ if render:
+  await shot("full_return_"+label)
+  s.ui.click(s.ui.taps.recording.get_center())
+ else:s.action("recording")
+ check(r.full and r.rate==1. and r.phase==0.,"repeated playback")
+ for j in int(ceil((r.duration()+1.1)/.08)):
+  if not r.active:break
+  r.update(.08)
+  check(r.cam.global_transform.is_finite(),"camera")
+ check(not r.active and r.available() and s.camera.current,"auto return")
+ check(s.pos==position and s.elapsed==elapsed and s.world.clock==old_time and s.game.count==score,"simulation parked")
+ check(s.victory.wins==wins and r.clips.size()==clips,"keep result and clips")
+ print("Full replay ",label," ",r.duration(),"s / ",r.recording.size()," samples")
+
 func run():
  render=DisplayServer.get_name()!="headless"
  path=OS.get_environment("SKY_CAPTURE")
@@ -97,13 +175,14 @@ func run():
  s.action("skip")
  tick(2)
  await shot("score")
+ await check_recording(true)
  s.action("replay")
  check(r.active,"again")
  r.control(KEY_ENTER)
  tick(2)
  check(s.victory.summary and s.victory.wins==1 and s.camera.current,"summary restored")
  s.action("continue")
- check(s.mode==0 and not r.active and r.clips.is_empty(),"free")
+ check(s.mode==0 and not r.active and r.clips.is_empty() and r.recording.is_empty(),"free")
  tick(15)
  s.hangar()
  s.choose(0)
@@ -121,12 +200,45 @@ func run():
   r.control(KEY_ESCAPE)
   check(s.dialog=="end" and s.camera.current,"loss dialog")
   await shot("loss_dialog")
+  await check_recording(false)
   s.action("replay")
   check(r.active,"loss replay")
   r.control(KEY_ENTER)
  s.action("start")
  check(r.clips.is_empty() and s.game.count==0 and s.camera.current,"restart")
  s.hangar()
+ check(r.recording.is_empty() and r.events.is_empty(),"clear on hangar")
+ s.mode=2
+ s.runway_start=true
+ s.launch()
+ s.thrust=1.
+ tick(128)
+ s.stick=Vector2(0,1)
+ tick(19)
+ s.stick=Vector2.ZERO
+ tick(90)
+ check(not s.departing() and not r.available(),"takeoff")
+ s.finish("测试结束")
+ if r.active:r.leave()
+ s.action("recording")
+ check(r.full and r.duration()>s.elapsed+7. and r.lead.get_node("Gear").visible,"runway recorded")
+ r.seek(4.)
+ await shot("full_runway")
+ r.control(KEY_END)
+ check(r.shown.wave==1 and not r.lead.get_node("Gear").visible,"transition to air")
+ r.leave()
+ s.runway_start=false
+ s.launch()
+ tick(2)
+ s.finish("测试结束")
+ check(r.clips.is_empty() and r.available() and r.duration()<.2,"short battle without highlights")
+ s.action("recording")
+ check(r.full and r.shown.count==0,"short replay")
+ r.leave()
+ s.hangar()
+ for i in r.MAX_FRAMES+10:r.archive({"stamp":i*.05},false)
+ check(r.recording.size()<r.MAX_FRAMES and r.recording.front().stamp==0. and r.duration()>450.,"bounded long recording")
+ r.reset()
  print("Replay tests ",errors)
  s.queue_free()
  await process_frame

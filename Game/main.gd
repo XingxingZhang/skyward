@@ -527,6 +527,8 @@ func action(key):
   "skip":dialog="";victory.skip()
   "continue":reel.reset();victory.continue_free()
   "replay":reel.start()
+  "recording":reel.start(true)
+  "reel_speed":reel.control(KEY_UP)
   "reel_exit":reel.leave()
   "reel_pause":reel.control(KEY_SPACE)
   "reel_next":reel.control(KEY_RIGHT)
@@ -552,6 +554,9 @@ func _input(e):
   if k==KEY_M:action("sound");return
   if reel.active:
    reel.control(k)
+   return
+  if k==KEY_F and reel.available():
+   action("recording")
    return
   if k==KEY_H and (victory.summary or dialog=="end") and not reel.clips.is_empty():
    action("replay")
@@ -599,8 +604,12 @@ func _input(e):
    KEY_N:action("leaf")
    KEY_J,KEY_K,KEY_L,KEY_F,KEY_G:
     if not departing() and mode!=1 and not stunt:game.key(k)
+ if reel.scrubbing and e is InputEventMouseMotion:
+  ui.scrub(e.position.x)
+  return
  if e is InputEventMouseButton:
   if not e.pressed:
+   if e.button_index==MOUSE_BUTTON_LEFT:reel.scrubbing=false
    drag=false
    stick=Vector2.ZERO
    return
@@ -638,6 +647,7 @@ func _exit_tree():
 
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_jet and reel.active:
+  reel.scrubbing=false
   if not ("--test" in OS.get_cmdline_user_args() or "--tour" in OS.get_cmdline_user_args()):reel.paused=true;reel.audio()
   return
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state=="flying" and dialog=="" and ready_jet and not (OS.has_feature("editor") and "--test" in OS.get_cmdline_user_args()) and not "--shots" in OS.get_cmdline_user_args() and not "--tour" in OS.get_cmdline_user_args():action("pause")
@@ -805,7 +815,9 @@ func render_flight(delta,dt):
  if victory.active:
   victory.after_camera(dt)
   return
- if departing():return
+ if departing():
+  if mode==2:reel.capture(dialog=="end")
+  return
  if pos.y<=maxf(world.floor_y(pos),departure.floor_at(pos))+3:finish("飞机触地");return
  if mode==1:
   var g=world.gates[gate].to_local(pos)
@@ -850,7 +862,7 @@ func _process(delta):
  if reel.active:
   engine_db=-24.
   voice.pitch_scale=.48+reel.rate*.31
-  audible=sound and not reel.paused
+  audible=sound and not reel.paused and not reel.scrubbing
  elif victory.active:
   engine_db-=11. if not victory.summary else 6.
   victory.audio()

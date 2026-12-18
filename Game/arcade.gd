@@ -249,6 +249,7 @@ func pop(e,shot_id=0):
   var fx=burst_pool[fx_slot]
   fx_slot=(fx_slot+1)%burst_pool.size()
   hits.erase(fx)
+  sim.reel.record_burst(last_burst,last_axis,count)
   fx.locate(last_burst,last_axis,count)
   hits.append(fx)
   fx.seek(0.,sim.camera)

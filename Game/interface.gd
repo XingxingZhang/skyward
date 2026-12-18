@@ -60,10 +60,18 @@ func button(id,label,rect,selected=false,primary=false,px=16):
  panel(rect,(Color("ffd071") if hovered else amber) if primary else (Color("614827df") if selected else Color("263953e9") if hovered else dark),amber if selected or primary else line)
  txt(label,rect.get_center().x,rect.get_center().y+px*.35,px,ink if primary else amber if selected else white,.5,1,not primary)
 
+func scrub(x):
+ if not taps.has("timeline"):return
+ var track=taps.timeline
+ sim.reel.seek(sim.reel.duration()*(x-track.position.x)/track.size.x)
+
 func click(pt):
  for k in taps:
   if taps[k].has_point(pt):
-   if k=="clean":clean=not clean
+   if k=="timeline":
+    sim.reel.scrubbing=true
+    scrub(pt.x)
+   elif k=="clean":clean=not clean
    else:sim.action(k)
    return true
  return false
@@ -78,7 +86,8 @@ func _draw():
  taps.clear()
  if not sim.ready_jet:return
  if sim.reel.active:
-  highlights()
+  if sim.reel.full:full_replay()
+  else:highlights()
   return
  if sim.world.weather==3 and (not sim.victory.active or sim.victory.t<8.):
   for pt in rain:
@@ -376,9 +385,11 @@ func modal():
  if s.dialog=="end":
   var message="最佳用时    "+s.stamp(s.best) if s.mode==1 and s.best>0 else "本次飞行结束"
   if s.departing():message="沿中心线滑跑，提示变绿后按住 ↓ 起飞"
+  if s.reel.available():
+   button("recording","观看完整录像    F",Rect2(cx-232,top+142,464,52),true)
   if not s.reel.clips.is_empty():
-   button("replay","重看精彩瞬间    H",Rect2(cx-232,top+194,464,50),true)
-  else:txt(message,cx,top+206,21,amber,.5,1)
+   button("replay","重看精彩瞬间    H",Rect2(cx-232,top+205,464,52))
+  else:txt(message,cx,top+234,19,amber,.5,1)
  for i in rows.size():
   button(rows[i][0],rows[i][1],Rect2(cx-232,top+142+(4-rows.size()+i)*63,464,52),false,i==0,19)
 
@@ -453,8 +464,10 @@ func parade_ui():
   button("continue","继续飞行     Enter",Rect2(l+39,y+499,410,57),false,true,19)
   button("back","返回机库    Esc",Rect2(l+39,y+570,201,49))
   button("start","再战一次    R",Rect2(l+248,y+570,201,49))
+  if sim.reel.available():
+   button("recording","观看完整录像    F",Rect2(64,54,224,47),true)
   if not sim.reel.clips.is_empty():
-   button("replay","重看精彩瞬间    H",Rect2(64,54,224,47),true)
+   button("replay","重看精彩瞬间    H",Rect2(64,112,224,47))
   txt("W E L C O M E    H O M E",66,h-112,17,amber,0,1)
   txt("英雄归航",63,h-47,48,white,0,1)
   return
@@ -495,6 +508,48 @@ func parade_ui():
  txt("夜航  ·  极光之夜" if v.night else sim.names[sim.selected]+"    /    "+sim.views[sim.view],44,h-27,17,muted,0,1)
  txt("右键环顾" if first else "C   切换视角",w-45,h-27,16,white,1,1)
 
+
+func full_replay():
+ var r=sim.reel
+ if hide_reel and not r.paused:return
+ var left=w*.046
+ var right=w-left
+ var cx=w*.5
+ var frame=r.shown
+ var total=r.duration()
+ var wave="跑道起飞" if frame.wave==0 else "第 %d 波"%frame.wave
+ fade(0,142,Color("030d1bf5"),Color("030d1b00"))
+ fade(h-228,h-72,Color("030d1b00"),Color("030d1bf5"))
+ draw_rect(Rect2(0,h-72,w,72),Color("030d1bf5"))
+ draw_rect(Rect2(left,31,5,25),amber)
+ txt("完整录像",left+18,53,24,white,0,1)
+ txt(sim.names[sim.selected],left+140,52,18,amber,0,1)
+ txt("%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
+ button("reel_exit","返回结算    Esc",Rect2(right-178,22,178,44))
+ var y=h-87
+ var track=Rect2(left,y-14,right-left,28)
+ taps["timeline"]=track
+ var fraction=clampf(r.phase/total,0.,1.)
+ var x=lerpf(left,right,fraction)
+ draw_rect(Rect2(left,y-2,right-left,4),Color("586878"))
+ draw_rect(Rect2(left,y-2,x-left,4),amber)
+ for event in r.events:draw_circle(Vector2(lerpf(left,right,event.stamp/total),y),4,mint)
+ draw_circle(Vector2(x,y),8,amber)
+ draw_circle(Vector2(x,y),4,ink)
+ txt(("定位中" if r.scrubbing else "已暂停" if r.paused else "播放中")+"    "+sim.stamp(r.phase)+"   /   "+sim.stamp(total),left,y-23,18,white,0,1)
+ if not sim.reel.events.is_empty():txt("点击或拖动进度条    ·    绿色标记为击落时刻",right,y-23,15,muted,1)
+ else:txt("点击或拖动进度条跳转",right,y-23,15,muted,1)
+ if r.scrubbing or track.has_point(get_local_mouse_position()):
+  var at=clampf(get_local_mouse_position().x,left,right)
+  panel(Rect2(at-49,y-90,98,34),ink,amber)
+  txt(sim.stamp(total*(at-left)/(right-left)),at,y-67,16,amber,.5,1)
+ var row=h-58
+ button("reel_prev","←    后退 5 秒",Rect2(cx-292,row,140,44))
+ button("reel_pause","继续    Space" if r.paused else "暂停    Space",Rect2(cx-140,row,168,44),r.paused)
+ button("reel_next","前进 5 秒    →",Rect2(cx+40,row,140,44))
+ button("reel_speed",str(r.rate)+" ×",Rect2(cx+192,row,100,44),true)
+ txt("H    隐藏界面",left,h-30,15,muted,0,1)
+ txt("↑ ↓    切换倍速",right,h-30,15,muted,1,1)
 
 func highlights():
  var r=sim.reel
