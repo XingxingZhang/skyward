@@ -1,12 +1,25 @@
-# 凌空 SKYWARD II · v2.11
+# 凌空 SKYWARD II · v2.12
 
 在碧海群岛和雪岭峡湾之间飞行。从跑道起飞，或直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
-[![下载 Windows 通用安装包 · v2.11](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Setup-v2.11.exe)
+[![下载 Windows 通用安装包 · v2.12](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Setup-v2.12.exe)
 
 [免安装版](#开始游戏)　·　[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
 
-## v2.11 · 完整回放与 MP4 导出
+## v2.12 · 双地图升级与原视角回放
+
+在**碧海群岛**掠过珊瑚浅滩、货港和海上风机，或沿**雪岭峡湾**的积雪岩壁、针叶林和浮冰低飞。两张地图保留了原有的机场和穿环航线。
+
+[![碧海群岛与雪岭峡湾同机位对比，左侧为原版，右侧为新版极致画质](Previews/v2.12-maps.jpg)](Previews/v2.12-maps.jpg)
+
+[查看海岸、峭壁和雨天跑道细节](Previews/v2.12-details.jpg)　·　[地图与画质设置](Windows/飞行指南.md#地图与画质)
+
+在机库右上角选择 **极致** 可以穿越体积云。按 **O** 开关高速飞行时的边缘模糊，默认关闭。旧存档会保留原来的画质设置。
+
+- **完整录像**按实战视角播放，保留座舱仪表、准星、目标标记和警报。按 **C** 可切到机后跟拍，再按一次回到原视角。
+- **精彩瞬间**保留电影分镜，用双机同框、飞行尾迹和命中慢放呈现关键时刻。导出时，两种录像各自保留对应的视角。
+
+## 回放与 MP4 导出
 
 空中对战结束后，在胜负结算页按 **F** 观看整局录像，按 **H** 重看自动剪辑的精彩瞬间。完整回放从跑道滑跑或空中开局开始，保留发动机、滑跑、发射和机炮音效。拖动进度条可以跳转，按空格暂停，按 **↑ / ↓** 切换 0.5 至 4 倍速。
 
@@ -16,7 +29,7 @@
 
 想保留这一局，请在离开结算页前点击 **导出完整录像** 或 **导出精彩瞬间**。游戏会将带立体声的 720p、30 帧/秒 MP4 保存到系统「视频」文件夹里的 `Skyward II` 目录。详见[导出指南](Windows/飞行指南.md#导出-mp4-视频)。
 
-机库默认以约 57° 俯角展示飞机，按 **0** 复位。本版还修复了部分 Windows 电脑最小化后内存持续增长的问题。导出过程中最小化窗口会暂停导出，恢复窗口后自动继续。
+机库默认以约 57° 俯角展示飞机，按 **0** 复位。导出过程中最小化窗口会暂停导出，恢复窗口后自动继续。
 
 [![机库选机界面的新俯视角度](Previews/v2.11-hangar.jpg)](Previews/v2.11-hangar.jpg)
 
@@ -34,18 +47,18 @@ v2.10 用 Blender 重制了三款机型。进入机库，选择「原厂涂装�
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.11.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
+**推荐安装版**　双击 `Skyward-Setup-v2.12.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
 **免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。请将视频导出组件 `Skyward-Encoder.exe` 保留在同一目录。
 
 | 电脑类型 | 下载 |
 | --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.11/Skyward-Windows-ARM64.zip) |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Windows-ARM64.zip) |
 
 需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
 
-首次启动会根据显卡和内存选择画质。点击机库右上角的「画质」可切换流畅、均衡、精细。按 **T** 选择跑道起飞或空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
+首次启动会根据显卡和内存选择画质。点击机库右上角的「画质」可切换流畅、均衡、精细、极致。极致档开启体积云，按 **O** 可切换高速飞行时的边缘模糊。按 **T** 选择跑道起飞或空中开局，按 **Enter** 开始。飞行中按 **C** 切换视角，按 **Esc** 暂停或查看操作指南。
 
 ![游戏机库中的新版 F-14，左侧可见机翼收展按钮](Previews/F-14-hangar.jpg)
 
@@ -85,12 +98,13 @@ v2.10 用 Blender 重制了三款机型。进入机库，选择「原厂涂装�
 
 使用 Godot 4.6.1 Standard 导入 [Game/project.godot](Game/project.godot)，运行 Main.tscn。主场景在运行时构造机场、飞行世界、飞机实例和 UI。工程包含所需全部美术资源，正常编辑和运行无需 V1、Node.js、Unity 或网络。首次打开要等待 Godot 导入 GLB 和纹理。
 
-- highlights.gd 采样本局姿态和动作，剪辑片段并用独立镜头回放。Tools/reel_qa.gd 验证胜负回放及结算衔接。Tools/replay_score.py 用 NumPy 合成原创配乐。实机视频见 [精彩瞬间](Previews/精彩瞬间.mp4)。
+- highlights.gd 记录本局视角、动作与仪表。完整录像默认使用原视角并保留飞行仪表，按 C 切换跟拍。精彩瞬间使用独立的电影镜头，呈现发射、飞行尾迹和命中慢放。Tools/pov_qa.gd 检查六种视角、仪表读数和画面标记。Tools/reel_qa.gd 验证胜负回放及结算衔接。Tools/replay_score.py 用 NumPy 合成原创配乐。实机视频见 [精彩瞬间](Previews/精彩瞬间.mp4)。
 - homecoming.gd 管理英雄归航、动态编队、彩烟、夜航演出、胜利记录及本地奖励。Tools/home_qa.gd 和 Tools/film_home.gd 分别用于回归检验与实机预览录制。Tools/anthem.py 使用 NumPy 合成配乐和无线电音效。
 - Tools/firebird.js 是原创隐藏机型的美术脚本，使用下方可选的旧版素材工具链时，运行 `node Tools/bake.cjs --bonus` 可单独重建。
 - departure.gd 与 strip.gdshader 实现跑道、滑跑、抬头、收轮和辅助爬升。默认选择跑道起飞，机库按 T 切换到空中开局。
 - main.gd 管理输入、飞行、相机、收展翼和机动。
-- world.gd、land.gdshader、sky.gdshader、apron.gdshader 构建天空、海面、地形与机场。
+- world.gd 管理天气和光照，relief.gd 用四级网格显示 20 米间距的地形，coast_towns.gd 布置城镇、港口、林地和地标。land.gdshader、ocean.gdshader 与 cloud_layer.gdshader 分别绘制山地、海面和体积云。
+- 地景资源随游戏分发。开发时如需重新生成，先用 Godot 运行 Tools/base_relief.gd 输出两份原始高度数据，再将该目录传给 Tools/bake_relief.py。Tools/bake_landscape_art.py 的两个参数依次是地表和天空素材目录及 FFmpeg 路径。详见[素材说明](Windows/飞行指南.md#来源与许可)。
 - cockpit.gd、instruments.gd 创建立体座舱和三块 SubViewport 仪表。
 - interface.gd、arcade.gd 和 vapor.gd 分别实现 HUD、街机模式及特效。
 - Tools/bake.cjs 可选，默认保留已有的 Blender 机型，用于从相邻的 `Skyward/src`（旧版网页工程，未随本仓库发布）的 V1 原创模型重新生成 GLB，依赖 Node、Playwright、Chrome 和 sharp。Three.js 声明见 Tools/LICENSE-three.txt。
@@ -140,7 +154,7 @@ godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --f14-preview
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe /platform:anycpu /out:Windows\Skyward-Encoder.exe Tools\ReplayEncoder.cs
 ```
 
-构建脚本运行八组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+构建脚本运行十组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
 推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 

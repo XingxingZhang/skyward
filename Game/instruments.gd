@@ -12,8 +12,8 @@ func seg(x,y,u,v,color=ink,w=2):
  draw_line(Vector2(x,y),Vector2(u,v),color,w,true)
 func _draw():
  if not sim:return
- var p=sim
- var accent=[Color("69efa6"),Color("71d8fe"),Color("ffae59")][p.selected%3]
+ var p=sim.reel.hud if sim.reel.original_view else sim
+ var accent=[Color("69efa6"),Color("71d8fe"),Color("ffae59")][sim.selected%3]
  draw_rect(Rect2(0,0,480,330),Color("03111a"))
  for x in range(0,481,30):seg(x,0,x,330,Color("112d38"),1)
  for y in range(0,331,30):seg(0,y,480,y,Color("112d38"),1)
@@ -31,7 +31,7 @@ func _draw():
    for j in 12:
     var color=accent if j<val*12 else Color("163643")
     draw_rect(Rect2(pos.x-37,264-j*5,74,3),color)
-  txt("ENGINE   /   "+p.names[p.selected],16,27,19,accent)
+  txt("ENGINE   /   "+sim.names[sim.selected],16,27,19,accent)
   txt("AUTO  •  NOMINAL",464,28,15,ink,1)
   txt("THRUST",20,309,17,accent)
   txt("%03d %%"%int(p.thrust*100),190,309,20,pale)
@@ -55,9 +55,9 @@ func _draw():
   txt(int(p.pos.y),423,180,28,ink,.5)
   draw_rect(Rect2(0,0,480,44),Color("08212f"))
   txt("KM/H",15,30,18,pale)
-  txt("HDG   %03d"%p.heading(),240,30,23,ink,.5)
+  txt("HDG   %03d"%sim.heading(p.yaw),240,30,23,ink,.5)
   txt("ALT M",460,30,18,pale,1)
-  txt("ATT   /   "+p.names[p.selected],240,310,22,pale,.5)
+  txt("ATT   /   "+sim.names[sim.selected],240,310,22,pale,.5)
  if channel==2:
   for i in 3:draw_arc(center,44+i*43,0,TAU,72,Color("346674"),2,true)
   for j in 36:
@@ -68,13 +68,13 @@ func _draw():
     var q=center+v*145
     txt(["N","E","S","W"][int(j/9)],q.x,q.y+5,17,amber,.5)
   draw_colored_polygon(PackedVector2Array([center+Vector2(0,-21),center+Vector2(-13,14),center+Vector2(0,8),center+Vector2(13,14)]),pale)
-  for i in p.world.routes.size():
-   var v=p.world.routes[i]-p.pos
+  for i in sim.world.routes.size():
+   var v=sim.world.routes[i]-p.pos
    var rel=Vector2(v.x,v.z).rotated(-p.yaw)*.031
-   if rel.length()<122:draw_circle(center+rel,4,amber if i==p.gate else ink)
+   if rel.length()<122:draw_circle(center+rel,4,amber if i==sim.gate else ink)
   txt("NAV",18,30,21,ink)
   txt("UTC +8",460,30,14,accent,1)
   txt("MAP   04",12,310,16,ink)
-  txt("%03d°"%p.heading(),461,310,19,pale,1)
+  txt("%03d°"%sim.heading(p.yaw),461,310,19,pale,1)
  seg(0,39,480,39,Color("55c6ad"),1)
 

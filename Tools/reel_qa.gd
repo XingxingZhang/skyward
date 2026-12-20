@@ -65,6 +65,7 @@ func check_export(whole,abort=false):
  s.ui.click(s.ui.taps[key].get_center())
  var m=s.movie
  check(m.busy,"start video "+m.message)
+ check(r.original_view==whole,"export uses correct camera")
  var tested=false
  while m.busy:
   await process_frame
@@ -89,7 +90,8 @@ func check_recording(won):
  var old_time=s.world.clock
  var clips=r.clips.size()
  var score=s.game.count
- check(r.available() and is_equal_approx(r.duration(),elapsed),label+" complete duration")
+ check(r.available() and is_equal_approx(r.duration(),r.record_time),label+" complete duration")
+ check(is_equal_approx(r.duration(),elapsed) if won else r.duration()>elapsed,label+" original stunt speed")
  check(r.events.size()==score,label+" events")
  await shot("full_"+label)
  if render:
@@ -239,7 +241,7 @@ func run():
   await check_export(true)
  await check_recording(true)
  s.action("replay")
- check(r.active,"again")
+ check(r.active and not r.original_view and not s.cockpit.visible and r.hud.is_empty(),"cinematic replay after full recording")
  r.control(KEY_ENTER)
  tick(2)
  check(s.victory.summary and s.victory.wins==1 and s.camera.current,"summary restored")
@@ -265,7 +267,7 @@ func run():
   if render and "--video-check" in OS.get_cmdline_user_args():await check_export(false)
   await check_recording(false)
   s.action("replay")
-  check(r.active,"loss replay")
+  check(r.active and not r.original_view and r.hud.is_empty(),"loss cinematic replay")
   r.control(KEY_ENTER)
  s.action("start")
  check(r.clips.is_empty() and s.game.count==0 and s.camera.current,"restart")

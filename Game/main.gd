@@ -31,7 +31,7 @@ const modes=["自由飞行","穿环挑战","空中对战"]
 const styles=["晴空","黄昏","夜航","雷雨"]
 const maps=["碧海群岛","雪岭峡湾"]
 const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵"]
-const levels=["流畅","均衡","精细"]
+const levels=["流畅","均衡","精细","极致"]
 var world
 var camera
 var jet
@@ -45,6 +45,8 @@ var style=0
 var region=0
 var paint=0
 var quality=1
+var motion_blur=false
+var blur_pass
 var sound=true
 var state="menu"
 var dialog=""
@@ -146,6 +148,13 @@ func _ready():
  game=Arcade.new()
  add_child(game)
  game.init(self)
+ motion_blur=opt.get_value("game","motion_blur",false)
+ blur_pass=ColorRect.new()
+ blur_pass.material=P.shader("res://speed_blur.gdshader")
+ blur_pass.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ blur_pass.hide()
+ add_child(blur_pass)
+ blur_pass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  ui=UI.new()
  ui.sim=self
  var layer=CanvasLayer.new()
@@ -170,6 +179,7 @@ func save_options():
  opt.set_value("game","runway_best",records[1])
  opt.set_value("game","runway_start",runway_start)
  opt.set_value("game","quality",quality)
+ opt.set_value("game","motion_blur",motion_blur)
  opt.set_value("game","plane",selected)
  opt.set_value("game","paint",paint)
  victory.store()
@@ -178,7 +188,7 @@ func save_options():
 
 static func initial_quality(settings:ConfigFile,adapter:String,ram:int)->int:
  if settings.has_section_key("game","quality"):
-  return clampi(settings.get_value("game","quality"),0,2)
+  return clampi(settings.get_value("game","quality"),0,3)
  var gpu=adapter.to_lower()
  if (ram>0 and ram<6*1024*1024*1024) or "intel(r) hd" in gpu or "uhd graphics" in gpu or "basic render" in gpu:
   return 0
@@ -187,11 +197,12 @@ static func initial_quality(settings:ConfigFile,adapter:String,ram:int)->int:
  return 1
 
 func apply_quality():
- get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
- get_viewport().scaling_3d_scale=[.76,1.,1.][quality]
+ get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][quality]
+ get_viewport().scaling_3d_scale=[.76,1.,1.,1.][quality]
+ world.set_quality(quality)
  world.sun.shadow_enabled=state=="menu" and quality!=0
 
-func heading():return posmod(roundi(rad_to_deg(yaw)),360)
+func heading(angle=yaw):return posmod(roundi(rad_to_deg(angle)),360)
 func stamp(t):return "%02d:%02d.%01d"%[int(t/60.),int(t)%60,int(t*10)%10]
 func show_note(msg,duration=1.6):
  notice=msg
@@ -558,7 +569,8 @@ func action(key):
   "reset":
    if examining:inspect_bay(false)
    else:az=HANGAR_AZIMUTH;elevation=HANGAR_ELEVATION;zoom=1.;auto_spin=false
-  "quality":quality=(quality+1)%3;apply_quality();save_options()
+  "blur":motion_blur=not motion_blur;save_options()
+  "quality":quality=(quality+1)%levels.size();apply_quality();save_options()
   "paint":paint=(paint+1)%paint_count();set_finish();save_options()
   "honors":dialog="honors"
   "skip":dialog="";victory.skip()
@@ -620,6 +632,7 @@ func _input(e):
     KEY_T:action("departure")
     KEY_I:action("bay")
     KEY_U:action("honors")
+    KEY_O:action("blur")
     KEY_H:ui.clean=not ui.clean
     KEY_0:action("reset")
     KEY_ESCAPE:
@@ -647,6 +660,7 @@ func _input(e):
    KEY_N:action("leaf")
    KEY_J,KEY_K,KEY_L,KEY_F,KEY_G:
     if not departing() and mode!=1 and not stunt:game.key(k)
+ if reel.active and e is InputEventMouseMotion:reel.reveal_controls()
  if reel.scrubbing and e is InputEventMouseMotion:
   ui.scrub(e.position.x)
   return
@@ -761,6 +775,7 @@ func update_flight(delta):
  if reel.active:
   reel.update(delta)
   return
+ if mode==2 and not victory.active:reel.record_time+=delta
  animate_stunt(delta)
  var dt=victory.advance(delta) if victory.active else delta*time_scale
  var ag=agility[selected]
@@ -898,7 +913,7 @@ func render_flight(delta,dt):
     victory.begin(game.last_burst)
     reel.start()
 
-# Pitch and volume (dB) for engine and wheels. Replays use the external camera.
+# Pitch and volume (dB) for engine and wheels at the current viewpoint.
 func flight_mix(inside):
  var pitch_scale=.59+speed/750.-slow*.33
  var engine_db=(-16. if inside else -11.)+boost*4.-slow*4.
@@ -914,6 +929,7 @@ func _process(delta):
   suspend_window(DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_MINIMIZED)
  if window_suspended:return
  if movie.busy:
+  blur_pass.hide()
   ui.queue_redraw()
   return
  var dt=minf(.08,delta)
@@ -932,6 +948,9 @@ func _process(delta):
     else:az+=dt*.34
    update_port()
   else:update_flight(dt)
+ var strength=boost if view in [0,1,3] else 0.
+ blur_pass.visible=motion_blur and strength>.08 and state=="flying" and dialog=="" and not reel.active and not victory.active
+ if blur_pass.visible:blur_pass.material.set_shader_parameter("amount",strength)
  var audible=sound and state=="flying" and dialog==""
  var mix=reel.flight_sound if reel.full else flight_mix(view==2)
  if reel.active:

@@ -7,6 +7,8 @@ var thumb=[]
 var taps={}
 var clean=false
 var hide_reel=false
+var export_camera
+var recorded_hud=false
 var w=1440.
 var h=900.
 var amber=Color("ffbc41")
@@ -29,6 +31,9 @@ func _ready():
  heavy.font_names=PackedStringArray(["Arial Black","Arial","Microsoft YaHei UI"])
  heavy.font_weight=900
  heavy.font_italic=true
+ if export_camera:
+  rain=sim.ui.rain
+  return
  for i in 9:thumb.append(load("res://art/thumb%d.png"%i))
  for i in 180:rain.append(Vector2(randf(),randf()))
 
@@ -55,8 +60,8 @@ func panel(rect,color,outline=Color.TRANSPARENT,radius=9):
  draw_style_box(bars[id],rect)
 
 func button(id,label,rect,selected=false,primary=false,px=16):
- taps[id]=rect
- var hovered=rect.has_point(get_local_mouse_position())
+ if not recorded_hud:taps[id]=rect
+ var hovered=not recorded_hud and rect.has_point(get_local_mouse_position())
  panel(rect,(Color("ffd071") if hovered else amber) if primary else (Color("614827df") if selected else Color("263953e9") if hovered else dark),amber if selected or primary else line)
  txt(label,rect.get_center().x,rect.get_center().y+px*.35,px,ink if primary else amber if selected else white,.5,1,not primary)
 
@@ -85,21 +90,37 @@ func _draw():
  h=size.y
  taps.clear()
  if not sim.ready_jet:return
+ if export_camera:
+  recorded_flight()
+  return
  if sim.movie.busy or sim.movie.message!="":
   export_status()
   return
  if sim.reel.active:
+  if sim.reel.original_view:
+   recorded_flight()
+   if hide_reel or not (sim.reel.paused or sim.reel.scrubbing or sim.reel.controls_time>0.):return
   if sim.reel.full:full_replay()
   else:highlights()
   return
- if sim.world.weather==3 and (not sim.victory.active or sim.victory.t<8.):
-  for pt in rain:
-   var q=Vector2(fposmod(pt.x-sim.clock*.16,1.)*w,fposmod(pt.y+sim.clock*(.88+pt.x*.32),1.)*h)
-   seg(q,q+Vector2(-6,20),Color("cdeaff67"),1)
+ if not sim.victory.active or sim.victory.t<8.:weather_overlay(sim.clock)
  if sim.state=="menu":menu()
  elif sim.victory.active:parade_ui()
  else:flight()
  if sim.dialog!="":modal()
+
+func weather_overlay(clock):
+ if sim.world.weather!=3:return
+ for pt in rain:
+  var q=Vector2(fposmod(pt.x-clock*.16,1.)*w,fposmod(pt.y+clock*(.88+pt.x*.32),1.)*h)
+  seg(q,q+Vector2(-6,20),Color("cdeaff67"),1)
+
+func recorded_flight():
+ recorded_hud=true
+ var s=sim.reel.hud
+ weather_overlay(s.clock)
+ flight(s,export_camera if export_camera else sim.reel.cam)
+ recorded_hud=false
 
 func menu():
  if clean:
@@ -117,6 +138,7 @@ func menu():
  txt("凌 空",l+82,70,30,white,0,1)
  txt("SKYWARD  /  II",l+175,67,19,white,0,2)
  button("honors","飞行荣誉   U",Rect2(right-692,35,137,44),sim.victory.wins>0)
+ button("blur","动态模糊   "+("开" if sim.motion_blur else "关")+"   O",Rect2(right-543,90,157,39),sim.motion_blur,false,15)
  button("quality","画质  "+sim.levels[sim.quality],Rect2(right-543,35,132,44))
  button("sound","音效  "+("开" if sim.sound else "关"),Rect2(right-400,35,111,44))
  button("help","操作指南",Rect2(right-278,35,130,44))
@@ -158,22 +180,21 @@ func menu():
   button("mode"+str(i),sim.modes[i],Rect2(right-350+i*120,h-171,110,45),i==sim.mode,false,16)
  button("start","进入跑道     ››" if sim.runway_start else "开始飞行     ››",Rect2(right-350,h-115,350,71),false,true,26)
 
-func runway_hud():
- var s=sim
+func runway_hud(s):
  var d=s.departure
- var airborne=d.phase==d.Phase.CLIMB
- var ready=s.speed>=d.READY
+ var airborne=d.phase==sim.Departure.Phase.CLIMB
+ var ready=s.speed>=sim.Departure.READY
  var accent=mint if ready else amber
  var center=w*.5
  var y=h*.142
  var label="已离地   /   自动收起起落架" if airborne else "按住 ↓ 抬头起飞" if ready else "按住 W 加速滑跑"
- if not airborne and Input.is_key_pressed(KEY_S):
+ if not airborne and (s.braking if recorded_hud else Input.is_key_pressed(KEY_S)):
   label="刹车中" if s.speed>0. else "已停稳   /   松开 S 并按 W"
   accent=amber
  if airborne and not s.jet.get_node("Gear").visible:label="起落架已收起   /   正在爬升"
  panel(Rect2(center-248,y-30,496,81),Color("071729df"),Color("82bdd571"),10)
  txt(label,center,y,21,accent,.5,1)
- var progress=clampf(d.height/128.,0.,1.) if airborne else clampf(s.speed/d.READY,0.,1.)
+ var progress=clampf(d.height/128.,0.,1.) if airborne else clampf(s.speed/sim.Departure.READY,0.,1.)
  draw_rect(Rect2(center-219,y+14,438,5),Color("5f7083"))
  draw_rect(Rect2(center-219,y+14,438*progress,5),accent)
  txt("离地高度   %d m"%int(d.height) if airborne else "滑跑速度   %d km/h"%int(s.speed*3.6),center-218,y+40,15,white,0.,1)
@@ -191,12 +212,12 @@ func runway_hud():
  txt(hint,center,h-47,17,white,.5,1)
  txt("推力  %d %%"%int(s.thrust*100),46,h-65,17,white,0.,1)
  for i in 20:draw_rect(Rect2(46+i*9,h-48,6,13),amber if i<20*s.thrust else line)
- txt(s.views[s.view]+"   /   RWY 36",w-45,h-45,18,white,1,1)
+ txt(sim.views[s.view]+"   /   RWY 36",w-45,h-45,18,white,1,1)
  if not airborne and absf(s.pos.x)>15.:
   txt("偏离中心线  ·  按 "+("A 向左" if s.pos.x>0 else "D 向右"),center,h*.27,21,Color("ff9966"),.5,1)
 
-func flight():
- var s=sim
+func flight(s=sim,cam=sim.camera):
+ var on_runway=s.departure.phase!=sim.Departure.Phase.AIR
  var c=size*.5
  if s.stunt and s.view not in [2,3]:
   var k=s.slow
@@ -230,12 +251,12 @@ func flight():
  var col=Color("92ffb6") if cockpit else white
  fade(0,139,Color("07172aa3"),Color("07172a00"))
  fade(h-167,h,Color("07172a00"),Color("07172a98"))
- txt(s.names[s.selected],w*.034,54,27,white,0,2)
- txt(s.modes[s.mode],w*.034+139,53,17,white,0,1)
- button("view",s.views[s.view]+"  C",Rect2(w-423,22,150,43))
+ txt(sim.names[sim.selected],w*.034,54,27,white,0,2)
+ txt(sim.modes[sim.mode],w*.034+139,53,17,white,0,1)
+ button("view",sim.views[s.view]+"  C",Rect2(w-423,22,150,43))
  button("sound","音效 "+("开" if s.sound else "关"),Rect2(w-263,22,91,43))
  button("pause","暂停  Esc",Rect2(w-162,22,118,43))
- if s.selected==4:button("sweep","V  "+("机翼收拢" if s.fold else "机翼展开"),Rect2(w-182,79,138,41),s.fold)
+ if sim.selected==4:button("sweep","V  "+("机翼收拢" if s.fold else "机翼展开"),Rect2(w-182,79,138,41),s.fold)
  var yaw=rad_to_deg(s.yaw)
  for i in range(floori(yaw/5)-8,floori(yaw/5)+9):
   var dx=(i*5-yaw)*6
@@ -243,16 +264,16 @@ func flight():
   seg(Vector2(c.x+dx,60),Vector2(c.x+dx,54 if i%3 else 48),white,1.5)
   if i%3==0:txt("%03d"%posmod(i*5,360),c.x+dx,40,14,white,.5,1)
  panel(Rect2(c.x-36,22,72,39),dark,line,6)
- txt("%03d°"%s.heading(),c.x,49,21,white,.5,1)
+ txt("%03d°"%sim.heading(s.yaw),c.x,49,21,white,.5,1)
  draw_colored_polygon(PackedVector2Array([Vector2(c.x-5,65),Vector2(c.x,72),Vector2(c.x+5,65)]),amber)
- if s.departing():runway_hud()
- elif s.mode==1:
+ if on_runway:runway_hud(s)
+ elif sim.mode==1:
   txt("光环   %02d / 12       "%s.gate+s.stamp(s.elapsed),c.x,102,19,amber,.5,1)
-  marker(s.world.routes[s.gate],amber,"",false)
- else:arcade_ui(s.game)
+  marker(cam,s.pos,sim.world.routes[s.gate],amber,"",false)
+ else:arcade_ui(s,cam)
  if forward and (not cockpit or s.look.length()<.25):
   var v=c.y-h*.04 if cockpit else c.y
-  if s.view<2:v-=h*(.107 if s.view==1 else .073)/tan(deg_to_rad(s.camera.fov*.5))
+  if s.view<2:v-=h*(.107 if s.view==1 else .073)/tan(deg_to_rad(cam.fov*.5))
   var q=Vector2(c.x,v)
   for side in [-1,1]:
    var x=c.x+side*(h*.132 if cockpit else w*.383)
@@ -274,8 +295,8 @@ func flight():
     if absf(y)<12:continue
     for side in [-1,1]:seg(Vector2(side*30,y),Vector2(side*59,y),col,1)
    draw_set_transform(Vector2.ZERO)
- if s.departing():return
- if s.pos.y-s.world.floor_y(s.pos)<116:txt("低空  ·  拉起",c.x,h*.31,25,Color("ff6656"),.5,1)
+ if on_runway:return
+ if s.pos.y-sim.world.floor_y(s.pos)<116:txt("低空  ·  拉起",c.x,h*.31,25,Color("ff6656"),.5,1)
  if s.stunt:
   var by=h*.23
   panel(Rect2(c.x-134,by-26,268,42),dark,line,8)
@@ -290,10 +311,10 @@ func flight():
  txt("推力   %d %%"%int(100*s.thrust) if s.boost<.4 else "极速  /  SHIFT",45,h-63,17,white,0,1)
  for i in 20:
   draw_rect(Rect2(46+i*9,h-49,6,13),amber if i<20*maxf(s.thrust,s.boost) else line)
- txt(s.views[s.view]+"   /   %02d"%(s.view+1),w-46,h-45,18,white,1,1)
+ txt(sim.views[s.view]+"   /   %02d"%(s.view+1),w-46,h-45,18,white,1,1)
  var hint="W S  变速     A D  转向     ↓ ↑  抬头 / 低头     右键拖动  环顾     C  视角"
- if s.mode!=1 and s.elapsed>8:hint="J  "+("练习水晶" if s.mode==0 else "切换锁定")+"      K  发射      L  直射      G  脉冲机炮      "+("F  护盾" if s.mode==2 else "Shift  极速")
- if not s.stunt and (not cockpit or s.elapsed<5. and s.mode==0):
+ if sim.mode!=1 and s.elapsed>8:hint="J  "+("练习水晶" if sim.mode==0 else "切换锁定")+"      K  发射      L  直射      G  脉冲机炮      "+("F  护盾" if sim.mode==2 else "Shift  极速")
+ if not s.stunt and (not cockpit or s.elapsed<5. and sim.mode==0):
   var y=h-42 if not cockpit else 153
   panel(Rect2(c.x-316,y-24,632,35),Color("07152789"),Color.TRANSPARENT,7)
   txt(hint,c.x,y,16,white,.5,1)
@@ -302,10 +323,9 @@ func flight():
   txt("横滚",c.x,h*.74+5,14,mint,.5,1)
 
 
-func marker(point,color,label,bracket=true):
- var cam=sim.camera
+func marker(cam,origin,point,color,label,bracket=true):
  var pt=cam.unproject_position(point)
- var dist=point.distance_to(sim.pos)
+ var dist=point.distance_to(origin)
  var behind=cam.is_position_behind(point)
  var lim=Rect2(62,126,w-124,h-321)
  if behind or not lim.has_point(pt):
@@ -327,23 +347,23 @@ func marker(point,color,label,bracket=true):
   txt(str(int(dist))+" m",pt.x,pt.y+r+22,15,white,.5,1)
  elif dist>430:txt("%.2f km"%(dist*.001),pt.x,maxf(145,pt.y-h*132./dist-24),18,amber,.5,1)
 
-func arcade_ui(a):
- var cam=sim.camera
+func arcade_ui(s,cam):
+ var a=s.game
  for j in a.targets.size():
   var e=a.targets[j]
   var col=mint if j==a.lock else white if a.practice else Color("ff7767")
   var caption="水晶" if a.practice else sim.names[e.model]
   if j==a.lock:caption="已选中" if a.practice else "锁定  "+caption
-  marker(e.o.position,col,caption)
+  marker(cam,s.pos,e.o.position,col,caption)
  panel(Rect2(44,86,215,107),Color("071627bc"),line)
  txt(("水晶  ◆  %02d"%a.count if a.refill<=0 else "补充中  %d s"%ceili(a.refill)) if a.practice else "机体   "+str(a.hp)+"  /  5",60,115,16,mint,0,1)
  txt("导弹    %02d"%a.ammo,60,148,16,white,0,1)
- if sim.bay and sim.bay.amount>0.:
-  var state="开舱中" if sim.bay.requested else "已展开" if sim.bay.hold>0. else "合舱中"
+ if s.bay and s.bay.amount>0.:
+  var state="开舱中" if s.bay.requested else "已展开" if s.bay.hold>0. else "合舱中"
   panel(Rect2(44,201,215,36),Color("071627da"),line)
   txt("内置弹舱   "+state,60,225,15,mint,0,1)
   draw_rect(Rect2(189,216,54,5),line)
-  draw_rect(Rect2(189,216,54*sim.bay.amount,5),amber)
+  draw_rect(Rect2(189,216,54*s.bay.amount,5),amber)
  for i in sim.crew.size():
   draw_rect(Rect2(146+i*16,135,12,13),amber if i<a.ammo else line)
  txt("冷却" if a.jam else "机炮",60,177,16,white,0,1)
@@ -352,9 +372,9 @@ func arcade_ui(a):
  if not a.practice:
   txt("第 %d / 3 波    击落 %d / 9"%[a.wave,a.count],w*.5,105,19,amber,.5,1)
   if a.warn>0 or a.incoming>0:
-   panel(Rect2(w*.5-108,120,216,41),Color("ca3037ed") if sin(sim.clock*20)>0 else Color("7e1624db"))
+   panel(Rect2(w*.5-108,120,216,41),Color("ca3037ed") if sin(s.clock*20)>0 else Color("7e1624db"))
    txt("敌机已锁定你" if a.warn>0 else "导弹来袭",w*.5,148,19,white,.5,1)
-  txt("护盾生效" if a.shield>0 else "护盾冷却  %ds"%ceili(a.cooldown) if a.cooldown>0 else "F   护盾就绪",49,262 if sim.bay and sim.bay.amount>0. else 219,17,mint,0,1)
+  txt("护盾生效" if a.shield>0 else "护盾冷却  %ds"%ceili(a.cooldown) if a.cooldown>0 else "F   护盾就绪",49,262 if s.bay and s.bay.amount>0. else 219,17,mint,0,1)
   if a.shield>0:draw_rect(Rect2(6,6,w-12,h-12),mint,false,8.)
 
 func modal():
@@ -547,14 +567,19 @@ func full_replay():
  var frame=r.shown
  var total=r.duration()
  var wave="跑道起飞" if frame.wave==0 else "第 %d 波"%frame.wave
- fade(0,142,Color("030d1bf5"),Color("030d1b00"))
- fade(h-228,h-72,Color("030d1b00"),Color("030d1bf5"))
- draw_rect(Rect2(0,h-72,w,72),Color("030d1bf5"))
- draw_rect(Rect2(left,31,5,25),amber)
- txt("完整录像",left+18,53,24,white,0,1)
- txt(sim.names[sim.selected],left+140,52,18,amber,0,1)
- txt("%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
- button("reel_exit","返回结算    Esc",Rect2(right-178,22,178,44))
+ if r.original_view:
+  fade(h-200,h,Color("030d1b00"),Color("030d1bfd"))
+  draw_rect(Rect2(0,h-140,w,140),Color("030d1bf5"))
+  button("reel_exit","返回结算    Esc",Rect2(right-178,h-58,178,44))
+ else:
+  fade(0,142,Color("030d1bf5"),Color("030d1b00"))
+  fade(h-228,h-72,Color("030d1b00"),Color("030d1bf5"))
+  draw_rect(Rect2(0,h-72,w,72),Color("030d1bf5"))
+  draw_rect(Rect2(left,31,5,25),amber)
+  txt("完整录像",left+18,53,24,white,0,1)
+  txt(sim.names[sim.selected],left+140,52,18,amber,0,1)
+  txt("%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
+  button("reel_exit","返回结算    Esc",Rect2(right-178,22,178,44))
  var y=h-87
  var track=Rect2(left,y-14,right-left,28)
  taps["timeline"]=track
@@ -577,8 +602,8 @@ func full_replay():
  button("reel_pause","继续    Space" if r.paused else "暂停    Space",Rect2(cx-140,row,168,44),r.paused)
  button("reel_next","前进 5 秒    →",Rect2(cx+40,row,140,44))
  button("reel_speed",str(r.rate)+" ×",Rect2(cx+192,row,100,44),true)
- txt("H    隐藏界面",left,h-30,15,muted,0,1)
- txt("↑ ↓    切换倍速",right,h-30,15,muted,1,1)
+ txt("C   跟拍   ·   H   隐藏控制栏" if r.original_view else "C   原视角   ·   H   隐藏界面",left,h-30,15,muted,0,1)
+ if not r.original_view:txt("↑ ↓    切换倍速",right,h-30,15,muted,1,1)
 
 func highlights():
  var r=sim.reel

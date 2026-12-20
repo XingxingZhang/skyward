@@ -1,8 +1,13 @@
 extends Node3D
 const P=preload("res://parts.gd")
-const N=384
-const STEP=80.0
-const WIDTH=N*STEP
+const Relief=preload("res://relief.gd")
+const WIDTH=Relief.WIDTH
+var terrain=Relief.new()
+var water
+var quality=1
+var cloud_mats=[]
+var layer
+var cloud_shader
 var port
 var island
 var sky
@@ -10,9 +15,7 @@ var env
 var sun
 var land
 var grit
-var tiles=[]
 var clouds=[]
-var heights=PackedFloat32Array()
 var rng=RandomNumberGenerator.new()
 var map=-1
 var weather=0
@@ -21,7 +24,7 @@ var flying=false
 var routes=[]
 var city
 var lightmat
-var strips=[]
+var strip
 var gates=[]
 var gate_mat
 var future_mat
@@ -59,25 +62,59 @@ func _ready():
  add_child(sun)
  port=P.node(self)
  island=P.node(self)
- land=P.shader("res://land.gdshader",{"grit":grit})
+ var shared={"weather_map":preload("res://landscape/weather.jpg"),"coasts":preload("res://landscape/coasts.jpg")}
+ land=P.shader("res://land.gdshader",shared)
+ land.set_shader_parameter("rock",preload("res://landscape/strata.png"))
+ land.set_shader_parameter("cliffs",preload("res://landscape/cliffs.jpg"))
+ land.set_shader_parameter("turf",preload("res://landscape/turf.jpg"))
+ water=P.shader("res://ocean.gdshader",shared)
+ water.set_shader_parameter("swell",preload("res://landscape/swell.jpg"))
+ cloud_shader=P.shader("res://cloud_layer.gdshader",{"noise_map":preload("res://landscape/weather.jpg")})
+ var plane=QuadMesh.new()
+ plane.size=Vector2(2.,2.)
+ layer=P.mesh(island,plane,cloud_shader)
+ layer.cast_shadow=0
+ layer.ignore_occlusion_culling=true
+ layer.extra_cull_margin=16384.
+ layer.hide()
  build_apron()
  build_course()
  set_view(false,1)
+
+func set_quality(level):
+ quality=level
+ for mat in [land,water]:mat.set_shader_parameter("detail",quality)
+ env.glow_enabled=quality>=2
+ env.glow_intensity=.48
+ env.glow_strength=.72
+ env.glow_bloom=.04
+ env.glow_hdr_threshold=1.12
+ env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+ if city:city.set_level(quality)
+ layer.visible=flying and quality==3
 
 func set_view(in_air,style):
  flying=in_air
  weather=style
  port.visible=not flying
  island.visible=flying
+ layer.visible=flying and quality==3
  var evening=(style==1)
  var night=(style==2)
  var storm=(style==3)
  var dir=Vector3(.55,.68,.32) if flying else Vector3(.78,.12,.62)
  if evening: dir=Vector3(-.28,.13,-.94) if flying else Vector3(.78,.09,.62)
  if night: dir=Vector3(-.5,.6,-.9)
+ cloud_shader.set_shader_parameter("sun",dir)
+ cloud_shader.set_shader_parameter("storm",float(storm))
+ cloud_shader.set_shader_parameter("lit",[Vector3(1.1,1.14,1.19),Vector3(1.17,.765,.41),Vector3(.054,.083,.139),Vector3(.459,.52,.59)][style])
+ cloud_shader.set_shader_parameter("shadow_tint",[Vector3(.32,.448,.573),Vector3(.32,.237,.326),Vector3(.012,.021,.041),Vector3(.084,.126,.195)][style])
  sky.set_shader_parameter("parade",0.)
- sky.set_shader_parameter("pano",load("res://art/dusk.jpg" if evening or night else "res://art/day.jpg"))
- sky.set_shader_parameter("offset",.03 if not flying else .29)
+ sky.set_shader_parameter("pano",preload("res://landscape/evening.jpg") if evening or night else preload("res://landscape/noon.jpg"))
+ sky.set_shader_parameter("offset",.03 if not flying else .395 if evening or night else .23)
+ sky.set_shader_parameter("twilight",float(evening or night))
+ sky.set_shader_parameter("storm",float(storm))
+ sky.set_shader_parameter("arctic",float(map==1 and in_air))
  sky.set_shader_parameter("sun",dir)
  sky.set_shader_parameter("night",1.0 if night else 0.0)
  sky.set_shader_parameter("tint",[Vector3(1.03,1.04,1.1),Vector3(1.02,.87,.74),Vector3(.043,.077,.16),Vector3(.4,.49,.6)][style])
@@ -87,27 +124,39 @@ func set_view(in_air,style):
  sun.look_at(-source,Vector3.UP)
  sun.light_color=[Color("fff3dc"),Color("ffcb8c"),Color("94caff"),Color("d4e1ef")][style]
  sun.light_energy=[.84,.95,.36,.49][style]*(1. if flying else .73)
- sun.shadow_enabled=not flying
+ sun.shadow_enabled=not flying and quality!=0
+ sun.directional_shadow_max_distance=64.
  env.ambient_light_energy=[.38,.4,.24,.36][style]
  env.ambient_light_color=[Color("c6d6f0"),Color("bdcdec"),Color("6d8ebe"),Color("b3c2cf")][style]
- env.tonemap_exposure=.91
+ env.tonemap_exposure=[.91,.91,1.08,.97][style]
  env.fog_enabled=true
  env.fog_density=(.00003 if not storm else .000125) if flying else .00142
- var haze=[Color("bdd5e8"),Color("ffcc9f"),Color("122643"),Color("8293a3")][style]
+ var haze=[Color("aecbe0") if map!=1 else Color("aac3d5"),Color("fac391"),Color("10223c"),Color("768598")][style]
  env.fog_light_color=haze
+ sky.set_shader_parameter("horizon",Vector3(haze.r,haze.g,haze.b))
  env.fog_sky_affect=.035
  env.fog_light_energy=(.78 if flying else .63) if not night else .47
  env.fog_sun_scatter=.045
- land.set_shader_parameter("haze",Vector3(haze.r,haze.g,haze.b))
- land.set_shader_parameter("sun",dir)
- land.set_shader_parameter("light",[1.04,.84,.185,.63][style])
- land.set_shader_parameter("wet",1.0 if storm else 0.0)
+ for mat in [land,water]:
+  mat.set_shader_parameter("haze",Vector3(haze.r,haze.g,haze.b))
+  mat.set_shader_parameter("sun",dir)
+  mat.set_shader_parameter("light",[1.06,.92,.15,.6][style])
+  mat.set_shader_parameter("wet",float(storm))
+  mat.set_shader_parameter("twilight",float(evening))
+  mat.set_shader_parameter("dark",float(night))
+  mat.set_shader_parameter("parade",0.)
+  mat.set_shader_parameter("aurora",0.)
+ if strip:
+  strip.set_shader_parameter("wet",float(storm))
+  strip.set_shader_parameter("winter",float(map==1))
+ if city:city.weather(style)
  lightmat.emission_energy_multiplier=2.3 if night else .94
- for cloud in clouds:
-  cloud.modulate=Color(haze,.58 if storm else .35)
+ for m in cloud_mats:
+  m.set_shader_parameter("upper",[Vector3(1.1,1.1,1.1),Vector3(1.,.73,.49),Vector3(.055,.083,.13),Vector3(.42,.49,.58)][style])
+  m.set_shader_parameter("lower",[Vector3(.34,.46,.60),Vector3(.37,.27,.29),Vector3(.013,.024,.053),Vector3(.10,.14,.21)][style])
 
 func build_apron():
- var tile=P.shader("res://apron.gdshader",{"grit":grit})
+ var tile=P.shader("res://apron.gdshader",{"grit":grit,"pavement":preload("res://landscape/asphalt.png")})
  var strip=PlaneMesh.new()
  strip.size=Vector2(1140,1140)
  P.mesh(port,strip,tile,Vector3(0,-2.08,0))
@@ -214,150 +263,36 @@ func build_course():
    P.box(gate,lightmat,Vector3(sin(a),cos(a),0)*154,Vector3(16,14,11)).rotation.z=-a
   gates.append(gate)
 
-func at(i,j):
- return heights[posmod(j,N)*N+posmod(i,N)]
-
 func floor_y(p):
- if heights.is_empty():return 0.
- var x=p.x/STEP+N*.5
- var z=p.z/STEP+N*.5
- var i=floori(x)
- var j=floori(z)
- x-=i
- z-=j
- var ht=at(i,j)*(1-x-z)+at(i+1,j)*x+at(i,j+1)*z if x+z<=1 else at(i+1,j+1)*(x+z-1)+at(i+1,j)*(1-z)+at(i,j+1)*(1-x)
- return maxf(ht,0)
-
+ return terrain.sample(p)
 
 func generate(which):
  if map==which:return
  map=which
- for tile in tiles:tile.free()
- tiles.clear()
+ terrain.select_map(map,self)
  if city:city.free()
- var f=FastNoiseLite.new()
- f.seed=6743+which*7111
- f.frequency=.00044
- f.fractal_octaves=6
- f.fractal_gain=.53
- f.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
- heights.resize(N*N)
- land.set_shader_parameter("snowline",1030. if map==0 else 510.)
- for j in N:
-  for i in N:
-   var x=(i-N*.5)*STEP
-   var z=(j-N*.5)*STEP
-   var ridge=absf(x-720*sin(z*.00044))
-   var coast=absf(ridge-3570.-550.*sin(z*.00075))
-   var hill=maxf(1.-coast/3450.,.54-absf(ridge-11000.)/5000.)
-   var n=f.get_noise_2d(x,z)
-   var h=hill*1090+n*1010-424.
-   if map==1:h=h*1.37+215
-   h=minf(h, maxf(-110.,(ridge-1090)*.73))
-   h=minf(h,(WIDTH*.5-900.-maxf(absf(x),absf(z)))*.69)
-   # The airfield occupies a low artificial island in the northern channel.
-   var outside=maxf(absf(x)-286.,absf(z-9600.)-1170.)
-   h=lerpf(minf(h,-40.),h,smoothstep(0.,490.,outside))
-   heights[j*N+i]=h
- for tz in 8:
-  for tx in 8:
-   var positions=PackedVector3Array()
-   var normals=PackedVector3Array()
-   var indices=PackedInt32Array()
-   for v in 49:
-    for u in 49:
-     var x=tx*48+u
-     var z=tz*48+v
-     positions.append(Vector3((u-24)*STEP,at(x,z),(v-24)*STEP))
-     normals.append(Vector3(at(x-1,z)-at(x+1,z),STEP*2,at(x,z-1)-at(x,z+1)).normalized())
-     var k=v*49+u
-     if u and v: indices.append_array(PackedInt32Array([k-50,k-49,k-1,k-49,k,k-1]))
-   var arrays=[]
-   arrays.resize(Mesh.ARRAY_MAX)
-   arrays[Mesh.ARRAY_VERTEX]=positions
-   arrays[Mesh.ARRAY_NORMAL]=normals
-   arrays[Mesh.ARRAY_INDEX]=indices
-   var geo=ArrayMesh.new()
-   geo.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-   var tile=P.mesh(island,geo,land,Vector3((tx-3.5)*48*STEP,0,(tz-3.5)*48*STEP))
-   tile.custom_aabb=AABB(Vector3(-2000,-2500,-2000),Vector3(4000,6000,4000))
-   tile.cast_shadow=0
-   tile.set_meta("base",tile.position)
-   tiles.append(tile)
- city=P.node(island)
- var stack=[[],[],[],[],[]]
- var mats=[P.mat("646f77"),P.mat("97a1ac"),P.mat("33485f"),lightmat,P.mat("343d49")]
- for district in [Vector2(-2050,3250),Vector2(2270,-900),Vector2(-2650,-7110),Vector2(2950,5360)]:
-  for x in range(-7,8):
-   for z in range(-9,10):
-    var p=Vector3(district.x+x*69,0,district.y+z*69)
-    p.y=floor_y(p)
-    if p.y<2 or p.y>400:continue
-    var h=rng.randf_range(32,159)
-    var w=rng.randf_range(18,39)
-    P.block(stack[rng.randi_range(0,2)],p+Vector3.UP*(h*.5-18),Vector3(w,h+36,w))
-    for floor_index in range(12,int(h),15):
-     P.block(stack[3 if rng.randf()>.6 else 2],p+Vector3.UP*floor_index,Vector3(w+.3,2.6,w+.3))
-    P.block(stack[4],p+Vector3.UP*h,Vector3(w*.65,6,w*.65))
- # A highway bridge and lit spans across the channel.
- for i in range(-29,30):
-  var p=Vector3(i*94,93,-2090)
-  P.block(stack[4],p,Vector3(94,6,26))
-  P.block(stack[0],p+Vector3.DOWN*54,Vector3(7,104,21))
-  for s in [-1,1]:
-   P.block(stack[3],p+Vector3(0,4,12*s),Vector3(14,1,1))
-  if abs(i)==4:
-   for s in [-1,1]:
-    P.block(stack[1],p+Vector3(0,60,12*s),Vector3(10,131,5))
-    for t in [-1,1]:
-     for k in range(1,6):
-      P.rod(city,mats[1],p+Vector3(0,121,12*s),p+Vector3(k*t*56,4,12*s),1.1)
- P.quads(city,stack,mats)
- var canopy=CylinderMesh.new()
- canopy.top_radius=.035
- canopy.bottom_radius=.5
- canopy.height=1.
- canopy.radial_segments=5
- canopy.rings=1
- var trees=[[],[]]
- var dice=RandomNumberGenerator.new()
- dice.seed=529+which
- for grove in 265:
-  var gx=dice.randf_range(1600.,4700.)*(1 if grove%2 else -1)
-  var gz=dice.randf_range(-10800.,11200.)
-  for i in 52:
-   var loc=Vector3(gx+dice.randfn(0,98),0,gz+dice.randfn(0,94))
-   var ht=floor_y(loc)
-   if ht<48 or ht> (410 if map else 710) or absf(ht-floor_y(loc+Vector3(14,0,0)))>8:continue
-   var length=dice.randf_range(15,35)
-   loc.y=ht+length*.32
-   P.block(trees[grove%2],loc,Vector3(length*.58,length,length*.58))
- for i in 2:
-  if trees[i].size()>0:P.multi(city,canopy,P.mat("1e533e" if i else "244735"),trees[i]).cast_shadow=0
+ rng.seed=4709+map
+ city=preload("res://coast_towns.gd").new()
+ island.add_child(city)
+ city.build(self)
  if clouds.is_empty():build_clouds()
 
 func build_clouds():
- var img=Image.create(256,100,false,Image.FORMAT_RGBA8)
- for k in 55:
-  var x=rng.randi_range(32,224)
-  var y=56-26*sin(PI*x/256.)*rng.randf()
-  var r=rng.randf_range(15,34)
-  for j in range(maxi(0,int(y-r)),mini(100,int(y+r))):
-   for i in range(maxi(0,int(x-r)),mini(256,int(x+r))):
-    var v=maxf(0.,1.-Vector2(i-x,j-y).length()/r)
-    var a=img.get_pixel(i,j).a
-    img.set_pixel(i,j,Color(1,1,1,minf(1.,a+v*.56)))
- var tex=ImageTexture.create_from_image(img)
- for i in 125:
-  var c=Sprite3D.new()
-  c.texture=tex
-  c.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-  c.pixel_size=rng.randf_range(4.2,12.)
-  c.position=Vector3(rng.randf_range(-15000,15000),rng.randf_range(1420,3350),rng.randf_range(-15000,15000))
+ var banks=[preload("res://landscape/cloud0.png"),preload("res://landscape/cloud1.png"),preload("res://landscape/cloud2.png")]
+ var seeds=RandomNumberGenerator.new()
+ seeds.seed=3312
+ var quad=QuadMesh.new()
+ for texture in banks:cloud_mats.append(P.shader("res://cumulus.gdshader",{"bank":texture}))
+ for i in 94:
+  var c=P.mesh(island,quad,cloud_mats[i%3])
+  var size=seeds.randf_range(1060.,3450.)
+  c.scale=Vector3(size,size*seeds.randf_range(.29,.51),size)
+  c.position=Vector3(seeds.randf_range(-15360,15360),seeds.randf_range(1720.,3800.),seeds.randf_range(-15360.,15360.))
+  if i<8:
+   c.position=Vector3([3400.,-5350.,4250.,-3250.,-3720.,2120.,1630.,-4900.][i],1960.+(i%3)*247,4250.-i*1340.)
+  c.extra_cull_margin=size*.22
+  c.cast_shadow=0
   c.set_meta("base",c.position)
-  c.shaded=false
-  c.modulate=Color(.94,.962,.99,.39)
-  island.add_child(c)
   clouds.append(c)
 
 func update_world(delta,pos,gate):
@@ -367,15 +302,32 @@ func update_world(delta,pos,gate):
   var o=gates[i]
   o.visible=gate>=0 and i>=gate and i<=gate+2
   if o.visible:o.get_child(0).material_override=gate_mat if i==gate else future_mat
- for tile in tiles:
-  var b=tile.get_meta("base")
-  tile.position.x=b.x+round((pos.x-b.x)/WIDTH)*WIDTH
-  tile.position.z=b.z+round((pos.z-b.z)/WIDTH)*WIDTH
-  tile.visible=tile.position.distance_squared_to(pos)<260000000.
+ terrain.update(pos,quality)
+ for mat in [land,water]:mat.set_shader_parameter("seconds",fposmod(clock,10000.))
+ for key in ["parade","aurora","parade_sun"]:
+  var value=land.get_shader_parameter(key)
+  if value!=null:water.set_shader_parameter(key,value)
+ # Adapt gradually above the cloud deck. Keep the dark and daylight
+ # palettes distinct and drive replay frames from the same world clock.
+ var height=smoothstep(1150.,3600.,pos.y)
+ if quality>=2:
+  var near_ground=pos.y-maxf(floor_y(pos),8.)
+  sun.shadow_enabled=near_ground<75.
+  sun.directional_shadow_max_distance=135. if quality==3 else 86.
+ env.tonemap_exposure=[.91,.91,1.08,.97][weather]-.089*height
+ if layer.visible:
+  layer.position=pos
+  cloud_shader.set_shader_parameter("seconds",fposmod(clock,10000.))
+ var cloud_count=[24,58,78,94][quality]
+ var index=0
  for cloud in clouds:
+  cloud.visible=index<cloud_count
+  index+=1
+  if not cloud.visible:continue
   var b=cloud.get_meta("base")
   cloud.position.x=pos.x+wrapf(b.x+clock*12-pos.x,-WIDTH/2,WIDTH/2)
   cloud.position.z=pos.z+wrapf(b.z-pos.z,-WIDTH/2,WIDTH/2)
+ city.advance(clock)
  city.position=Vector3(round(pos.x/WIDTH)*WIDTH,0,round(pos.z/WIDTH)*WIDTH)
  if weather==3 and float(sky.get_shader_parameter("parade"))<.01:
   lightning=maxf(0,lightning-delta*4.)

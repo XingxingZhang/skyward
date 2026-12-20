@@ -12,8 +12,8 @@ var active=false
 var paused=false
 var clips=[]
 var recent=[]
-# Share pose snapshots with the highlight buffer. The world clock also advances
-# on the runway, where the competition timer is deliberately held at zero.
+# Keep three clocks: elapsed for highlight cuts, world time for weather
+# and effects, and unscaled active play time for the original recording.
 const MAX_FRAMES=9000
 const SPEEDS=[.5,1.,1.5,2.,4.]
 var recording=[]
@@ -22,12 +22,19 @@ var flight_sound=Vector4(1.,-80.,1.,-80.)
 var shot_tracks=[]
 var recorded_types={}
 var scrubbing=false
-var record_start=0.
+var record_time=0.
 var interval=SAMPLE
 var full=false
+var original_view=false
+var hud={}
+var controls_time=0.
+const CONTINUOUS=["clock","speed","thrust","pitch","bank","yaw","lift","slow",
+ "time_scale","leaf_roll","roll_angle","spin_time","stunt_t","boost"]
 var speed_index=1
 var shown={}
 var replay_fx=[]
+var original_shots={}
+var original_vapor
 var end_hold=0.
 var candidates=[]
 var last_sample=-1.
@@ -114,8 +121,12 @@ func reset():
   track.cursor=0
  recorded_types.clear()
  replay_fx.clear()
+ original_shots.clear()
+ original_vapor=null
  parts.clear()
  shown={}
+ hud={}
+ record_time=0.
  interval=SAMPLE
  clips.clear()
  candidates.clear()
@@ -129,6 +140,26 @@ func reset():
  last_shield=false
  current=null
 
+# Value-only data for the same flight HUD and cockpit instruments used live.
+# Interpolate relative to the airframe so a cut never travels through it.
+func readout():
+ var p=sim
+ var a=p.game
+ var d=p.departure
+ var state={
+  "camera":p.camera.global_transform,
+  "fov":p.camera.fov,"near":p.camera.near,"view":p.view,"look":p.look,
+  "sound":p.sound,"fold":p.fold,"roll":p.roll,"stunt":p.stunt,"rest":p.rest.duplicate(),
+  "notice_time":p.notice_time,"notice":p.notice,"braking":p.departing() and Input.is_key_pressed(KEY_S),
+  "departure":{"phase":d.phase,"height":d.height,"runway_left":d.runway_left},
+  "bay":{"requested":p.bay.requested,"hold":p.bay.hold} if p.bay else null,
+  "game":{"lock":a.lock,"heat":a.heat,"jam":a.jam,"warn":a.warn,
+   "incoming":a.incoming,"shield":a.shield,"cooldown":a.cooldown,"practice":false},
+  "shadow":p.world.sun.shadow_enabled
+ }
+ for field in CONTINUOUS:state[field]=p.get(field)
+ return state
+
 func snapshot():
  var p=sim
  var a=p.game
@@ -141,6 +172,7 @@ func snapshot():
    recorded_types[e.model]=true
  var trails={}
  var releases={}
+ var visuals={}
  for s in a.shots:
   var v=s.visual
   if s.age<=0 or not v.visible:continue
@@ -148,14 +180,17 @@ func snapshot():
   var from=v.beam.global_position*2.-end if s.gun else end+v.body.global_basis.z*4.2
   var id=s.o.get_instance_id()
   trails[id]=[from,end,s.hostile,s.gun]
+  visuals[id]={"age":s.age,"position":s.o.position,"gun":s.gun,"hostile":s.hostile,
+   "slot":0 if s.gun or s.hostile else sim.crew.find(v.source_art),
+   "offset":v.pulse_start if s.gun else v.socket,"wake":PackedVector3Array(v.wake)}
   if not s.gun and not s.hostile:
    releases[id]=[v.body.global_transform,s.age,sim.crew.find(v.source_art)]
  var moving=[]
  for part in parts:moving.append(part.transform)
  var gear=p.jet.get_node("Gear")
- return {"time":p.elapsed,"stamp":p.world.clock-record_start,"plane":p.jet.global_transform,"moving":moving,
+ return {"time":p.elapsed,"stamp":record_time,"world_time":p.world.clock,"plane":p.jet.global_transform,"moving":moving,
   "gear":gear.transform if gear.visible else null,"burn":p.jet.get_node("Burn").visible,
-  "mix":p.flight_mix(false),"lightning":p.world.lightning,"hp":5 if p.departing() else a.hp,
+  "hud":readout(),"visuals":visuals,"vapor":p.vapor.snapshot(),"mix":p.flight_mix(p.view==2),"lightning":p.world.lightning,"hp":5 if p.departing() else a.hp,
   "axis":Basis.from_euler(Vector3(p.pitch,-p.yaw,0)),
   "wave":0 if p.departing() else a.wave,"count":a.count,"ammo":a.ammo,"boost":p.boost,
   "doors":p.bay.amount if p.bay else 0.,"releases":releases,"enemies":enemies,"types":types,"trails":trails,"shield":not p.departing() and a.shield>0.}
@@ -179,10 +214,10 @@ func available():
 
 func record_shot(kind):
  # Timestamp the cue itself, even if the shot disappears between snapshots.
- shot_tracks[kind].times.append(sim.world.clock-record_start)
+ shot_tracks[kind].times.append(record_time)
 
 func record_burst(point,orientation,seq):
- events.append({"stamp":sim.world.clock-record_start,"point":point,"axis":orientation,"seq":seq})
+ events.append({"stamp":record_time,"world_time":sim.world.clock,"point":point,"axis":orientation,"seq":seq})
 
 func archive(sample,force):
  if not recording.is_empty():
@@ -200,11 +235,13 @@ func capture(force=false):
  var p=sim
  if active or p.mode!=2 or p.victory.active:return
  if recording.is_empty():
-  record_start=p.world.clock
   for child in p.jet.get_children():
    if child.name.begins_with("Swing") or child.name.begins_with("Charm"):parts.append(child)
+ if not recording.is_empty():
+  var prev=recording.back().hud
+  force=force or p.view!=prev.view or p.departure.phase!=prev.departure.phase or p.game.lock!=prev.game.lock
  if p.departing():
-  if force or recording.is_empty() or p.world.clock-record_start-duration()>=interval-.0001:
+  if force or recording.is_empty() or record_time-duration()>=interval-.0001:
    archive(snapshot(),force)
   return
  var a=p.game
@@ -214,7 +251,9 @@ func capture(force=false):
  if p.stunt!="" and p.stunt_t>.36 and p.stunt_t<.66:move_name=p.stunt+"机动"
  var deflect=a.shield>0. and not last_shield
  var stunt_peak=move_name!="" and move_name!=last_action
- if not (force or hit or deflect or stunt_peak) and p.elapsed-last_sample<SAMPLE-.0001:return
+ if not (force or hit or deflect or stunt_peak) and p.elapsed-last_sample<SAMPLE-.0001:
+  if record_time-duration()>=interval-.0001:archive(snapshot(),false)
+  return
  var sample=snapshot()
  archive(sample,force or hit or last_sample<0 or deflect or stunt_peak)
  last_sample=p.elapsed
@@ -299,6 +338,8 @@ func sprite():
 
 func build_stage():
  stage=P.node(self)
+ original_vapor=sim.Vapor.new()
+ stage.add_child(original_vapor)
  lead=sim.jet.duplicate(0)
  stage.add_child(lead)
  lead.show()
@@ -338,8 +379,13 @@ func build_stage():
 func start(whole=false):
  if active or (whole and not available()) or (not whole and clips.is_empty()):return false
  full=whole
+ # Highlights always use the directed cut. Only full recordings follow the pilot.
+ original_view=whole
+ controls_time=0.
+ sim.ui.taps.clear()
  if not is_instance_valid(stage):build_stage()
- backup={"jet":sim.jet.visible,"cockpit":sim.cockpit.visible,"result":sim.dialog,
+ backup={"cockpit_pose":sim.cockpit.global_transform,"shadow":sim.world.sun.shadow_enabled,
+  "jet":sim.jet.visible,"cockpit":sim.cockpit.visible,"result":sim.dialog,
   "vapor":sim.vapor.visible,"victory":sim.victory.visible,"lights":sim.world.sun.light_energy,
   "sky":sim.world.env.ambient_light_energy,"clock":sim.world.clock,"lightning":sim.world.lightning}
  sim.dialog=""
@@ -412,13 +458,19 @@ func leave():
  active=false
  paused=false
  full=false
+ original_view=false
+ hud={}
+ sim.ui.taps.clear()
  scrubbing=false
  for fx in replay_fx:fx.hide()
  sim.departure.update_shadow()
  stage.hide()
  sim.camera.current=true
  sim.jet.visible=backup.jet
+ sim.cockpit.global_transform=backup.cockpit_pose
  sim.cockpit.visible=backup.cockpit
+ if backup.cockpit:sim.cockpit.update()
+ sim.world.sun.shadow_enabled=backup.shadow
  sim.vapor.visible=backup.vapor
  sim.victory.visible=backup.victory
  sim.game.show()
@@ -456,7 +508,11 @@ func change_speed(step):
  speed_index=posmod(speed_index+step,SPEEDS.size())
  rate=SPEEDS[speed_index]
 
+func reveal_controls():
+ if original_view and not sim.ui.hide_reel:controls_time=2.
+
 func control(key):
+ if key not in [KEY_H,KEY_C]:reveal_controls()
  match key:
   KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER:leave()
   KEY_P,KEY_SPACE:paused=not paused;audio()
@@ -467,9 +523,20 @@ func control(key):
   KEY_HOME:if full:seek(0.)
   KEY_END:if full:seek(duration())
   KEY_UP,KEY_DOWN:if full:change_speed(1 if key==KEY_UP else -1)
-  KEY_H:sim.ui.hide_reel=not sim.ui.hide_reel
+  KEY_C:
+   if not full:return
+   original_view=not original_view
+   controls_time=0.
+   sim.ui.hide_reel=false
+   sim.ui.taps.clear()
+   show_frame()
+   sim.ui.queue_redraw()
+  KEY_H:
+   sim.ui.hide_reel=not sim.ui.hide_reel
+   reveal_controls()
 
 func update(dt):
+ controls_time=maxf(0.,controls_time-dt)
  if paused or scrubbing:return
  if full:
   var previous=phase
@@ -498,6 +565,77 @@ func update(dt):
   phase=carry
  show_frame()
 
+# Replay the same visual meshes as the live game without advancing game logic.
+# Pool objects by recorded artwork, not by the total number of shots fired.
+func restore_effects(a,b,u,sample):
+ hud.selected=sim.selected
+ original_vapor.update(hud,0.,sample.vapor)
+ var used={}
+ for id in sample.visuals:
+  var info=sample.visuals[id]
+  var key=Vector3i(int(info.gun),int(info.hostile),info.slot)
+  var count=used.get(key,0)
+  used[key]=count+1
+  if not original_shots.has(key):original_shots[key]=[]
+  var pool=original_shots[key]
+  if count==pool.size():
+   var fx=sim.Arcade.ShotVisual.new()
+   stage.add_child(fx)
+   fx.build({"jet":lead,"crew":sim.crew,"vapor":sim.vapor,"bay":sim.bay,"game":{"ammo":info.slot}},info,1)
+   pool.append(fx)
+  var visual=pool[count]
+  visual.show()
+  if info.gun:visual.pulse_start=info.offset
+  else:
+   visual.socket=info.offset
+   visual.wake=Array(info.wake)
+  var next=b.visuals.get(id,info)
+  var data={"age":lerpf(info.age,next.age,u),"o":{"position":info.position.lerp(next.position,u)}}
+  visual.render_shot({"jet":lead,"pos":hud.pos,"camera":cam,"bay":sim.bay},data,0.)
+
+func restore_view(a,b,u,sample):
+ # Interpolate motion, keep discrete changes (view, lock, warnings) on their
+ # recorded frames. Only the render copy is ever exposed to the UI.
+ hud=sample.hud.duplicate()
+ for field in CONTINUOUS:
+  hud[field]=lerpf(a.hud[field],b.hud[field],u)
+ if a.hud.roll!=b.hud.roll or b.hud.spin_time<a.hud.spin_time:
+  hud.roll_angle=sample.hud.roll_angle
+  hud.spin_time=sample.hud.spin_time
+ if a.hud.stunt!=b.hud.stunt:hud.stunt_t=sample.hud.stunt_t
+ hud.elapsed=lerpf(a.time,b.time,u)
+ hud.pos=lead.global_position
+ if sample.wave==0:
+  hud.departure=sample.hud.departure.duplicate()
+  for field in ["height","runway_left"]:
+   hud.departure[field]=lerpf(a.hud.departure[field],b.hud.departure[field],u)
+ hud.jet=lead
+ hud.game=sample.hud.game.duplicate()
+ hud.game.merge({"hp":sample.hp,"ammo":sample.ammo,"count":sample.count,"wave":sample.wave,"targets":[]})
+ for id in sample.enemies:
+  hud.game.targets.append({"model":sample.types[id],"o":fleet[id]})
+ if hud.bay:
+  hud.bay=hud.bay.duplicate()
+  hud.bay.amount=sample.doors
+ var pose=sample.hud.camera
+ if u>0. and u<1.:
+  var eye=a.plane.affine_inverse()*a.hud.camera
+  if a.hud.view==b.hud.view:
+   eye=eye.interpolate_with(b.plane.affine_inverse()*b.hud.camera,u)
+   hud.fov=lerpf(a.hud.fov,b.hud.fov,u)
+   hud.look=a.hud.look.lerp(b.hud.look,u)
+  pose=lead.global_transform*eye
+ cam.global_transform=pose
+ cam.fov=hud.fov
+ cam.near=hud.near
+ sim.world.sun.shadow_enabled=hud.shadow
+ lead.visible=hud.view not in [2,3]
+ sim.cockpit.visible=hud.view==2
+ if sim.cockpit.visible:
+  sim.cockpit.global_transform=lead.global_transform
+  sim.cockpit.update(hud)
+ restore_effects(a,b,u,sample)
+
 func show_frame():
  var frames=current.frames
  var clock_key="stamp" if full else "time"
@@ -517,14 +655,14 @@ func show_frame():
  var a=frames[frame_cursor]
  var b=frames[frame_cursor+1]
  var u=clampf((timecode-a[clock_key])/maxf(.00001,b[clock_key]-a[clock_key]),0.,1.)
- var sample=a if u<.999 else b
+ var sample=a if u<.999999 else b
  shown=sample
  var gear=lead.get_node("Gear")
  gear.visible=full and sample.gear!=null
  if gear.visible:
   gear.transform=a.gear.interpolate_with(b.gear,u) if a.gear!=null and b.gear!=null else sample.gear
  lead.get_node("Burn").visible=not full or sample.burn
- lead.global_transform=a.plane.interpolate_with(b.plane,u)
+ lead.global_transform=sample.plane if u==0. or u==1. else a.plane.interpolate_with(b.plane,u)
  var axis=a.axis.slerp(b.axis,u).orthonormalized()
  var p=lead.position
  for j in parts.size():
@@ -542,29 +680,44 @@ func show_frame():
   fleet[j]=o
   o.show()
   o.global_transform=sample.enemies[j]
-  if a.enemies.has(j) and b.enemies.has(j) and a.wave==b.wave:
+  if u>0. and u<1. and a.enemies.has(j) and b.enemies.has(j) and a.wave==b.wave:
    o.global_transform=a.enemies[j].interpolate_with(b.enemies[j],u)
   elif current.type=="impact" and j==current.foe and a.wave==current.wave and is_equal_approx(b.time,current.at):
    o.position=a.enemies[j].origin.lerp(current.impact,u)
- for n in lead.get_node("Burn").get_children():n.scale.z=.78+sample.boost*.9+.053*sin(timecode*31.)
- sim.world.clock=record_start+timecode if full else backup.clock-(sim.elapsed-timecode)
- if full:
-  flight_sound=a.mix.lerp(b.mix,u)
-  sim.world.lightning=lerpf(a.lightning,b.lightning,u)
+ var flame=.78+sample.boost*.9+.053*sin(timecode*31.)
+ if original_view:
+  var h=sample.hud
+  flame=(.28+h.thrust*.58+sample.boost*.91+h.slow*.41)*(.98+.035*sin(sample.time*48))
+ for n in lead.get_node("Burn").get_children():n.scale.z=flame
+ sim.world.clock=lerpf(a.world_time,b.world_time,u)
+ if full:flight_sound=a.mix.lerp(b.mix,u)
+ sim.world.lightning=lerpf(a.lightning,b.lightning,u)
  sim.world.update_world(0.,p,-1)
- if full:
-  follow_shot(axis,p)
-  sim.departure.strip.set_shader_parameter("plane_pos",p-sim.departure.position if sample.wave==0 else Vector3(0,12000,0))
- else:camera_shot(axis,p)
+ if full:sim.departure.strip.set_shader_parameter("plane_pos",p-sim.departure.position if sample.wave==0 else Vector3(0,12000,0))
+ for pool in original_shots.values():
+  for visual in pool:visual.hide()
+ original_vapor.hide()
+ if original_view:
+  restore_view(a,b,u,sample)
+ else:
+  hud={}
+  lead.show()
+  sim.cockpit.hide()
+  sim.world.sun.shadow_enabled=false
+  cam.near=.23
+  if full:follow_shot(axis,p)
+  else:camera_shot(axis,p)
  lines.clear_surfaces()
  for o in glints:o.hide()
  lines.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
- # Keep the mesh valid even on a frozen frame with no visible trails.
- streak(p,p+axis.x,Color.TRANSPARENT,.001)
+ # The camera can coincide with the jet origin. Avoid a zero-length normal.
+ lines.surface_set_color(Color.TRANSPARENT)
+ for offset in [Vector3.ZERO,axis.x,axis.y]:lines.surface_add_vertex(p+offset)
  flight_visible=false
  var n=0
  var models_used=0
  for id in a.trails:
+  if original_view:break
   if current.type=="impact" and id==current.shot and phase>=PEAK:continue
   var x=a.trails[id]
   var y=b.trails.get(id,x)
@@ -629,7 +782,7 @@ func show_frame():
    if not sim.movie.busy and sim.sound and DisplayServer.get_name()!="headless":bloom_audio.play()
   blast.seek(.028+(phase-PEAK)*.83,cam)
  else:blast.hide()
- if (full or current.type=="pass") and sample.shield:
+ if not original_view and (full or current.type=="pass") and sample.shield:
   var halo=glints.back()
   halo.show()
   halo.position=p
@@ -656,7 +809,7 @@ func show_bursts():
  # The same deterministic effect can be sampled again after scrubbing backward.
  var used=0
  for event in events:
-  var age=phase-event.stamp
+  var age=sim.world.clock-event.world_time
   if age<0. or age>=sim.game.Burst.END:continue
   if used>=replay_fx.size():replay_fx.append(sim.game.Burst.new().make(stage,smoke_tex))
   var fx=replay_fx[used]

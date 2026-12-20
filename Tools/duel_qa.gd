@@ -85,6 +85,7 @@ func run():
   print("No highlights")
   quit(1)
   return
+ check(not r.full and not r.original_view and r.hud.is_empty(),"automatic cinematic highlights")
  var missile_plays=0
  for i in r.clips.size():
   r.play(i)
@@ -110,7 +111,7 @@ func run():
    elif film:await shot("other")
   if e.get("missile",false):
    missile_plays+=1
-   check(tracked>12,"missing path")
+   check(tracked>12 and both>12,"missing flight path or impact follow-through")
   if e.type=="impact":check(both>12,"missing burst")
   print("travel frames ",tracked," aftermath ",both)
  check(missile_plays>0,"no missile clip")

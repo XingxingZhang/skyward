@@ -132,9 +132,9 @@ func screen(i):
    knob.rotation.x=PI/2
    P.box(cockpit,bright,knob.position+Vector3(0,.01,.019),Vector3(.0028,.014,.002))
 
-func update():
- stick.rotation.z=sim.bank*.25
- stick.rotation.x=sim.pitch*.31-.29
- throttle.position.z=-.46-sim.thrust*.175
+func update(p=sim):
+ stick.rotation.z=p.bank*.25
+ stick.rotation.x=p.pitch*.31-.29
+ throttle.position.z=-.46-p.thrust*.175
  for d in displays:d.queue_redraw()
 

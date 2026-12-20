@@ -57,9 +57,21 @@ func reset():
  for a in trails:a.clear()
  prev=""
 
-func update(p,dt):
+# Store only active trails, packed to avoid retaining nested arrays per frame.
+func snapshot():
+ var result=[]
+ if not visible:return result
+ for trail_points in trails:
+  var packed=PackedVector4Array()
+  for entry in trail_points:
+   var v=entry[0]
+   packed.append(Vector4(v.x,v.y,v.z,entry[1]))
+  result.append(packed)
+ return result
+
+func update(p,dt,recorded=null):
  var name_fx=p.stunt if p.stunt else "roll" if p.roll else ""
- if name_fx=="" or not p.jet.visible:
+ if name_fx=="" or not p.jet.visible or (recorded!=null and recorded.is_empty()):
   if prev!="":reset()
   return
  if name_fx!=prev:reset()
@@ -78,12 +90,16 @@ func update(p,dt):
   var color=colors[i]
   var buf=trails[i]
   var span=.58 if name_fx=="roll" else .85
-  buf.push_front([v,0.])
   var follow=Basis.from_euler(Vector3(p.pitch,-p.yaw,0)).z
-  for j in range(1,buf.size()):
-   buf[j][1]+=dt
-   buf[j][0]+=follow*dt*(29. if name_fx=="roll" else 44.)
-  if buf.back()[1]>span:buf.pop_back()
+  if recorded!=null:
+   buf.clear()
+   for point in recorded[i]:buf.append([Vector3(point.x,point.y,point.z),point.w])
+  else:
+   buf.push_front([v,0.])
+   for j in range(1,buf.size()):
+    buf[j][1]+=dt
+    buf[j][0]+=follow*dt*(29. if name_fx=="roll" else 44.)
+   if buf.back()[1]>span:buf.pop_back()
   lights[i].position=p.pos+v
   lights[i].modulate=Color(color,s*.91)
   lights[i].pixel_size=.032

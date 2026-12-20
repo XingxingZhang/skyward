@@ -1,59 +1,87 @@
 shader_type spatial;
 render_mode cull_disabled,unshaded,fog_disabled;
-uniform sampler2D grit:repeat_enable,filter_linear_mipmap;
-uniform vec3 haze;
-uniform float snowline=1080.;
-uniform float light=1.;
-uniform vec3 sun;
-uniform float wet=0.;
-uniform float parade=0.;
-uniform float aurora=0.;
-uniform vec3 parade_sun=vec3(0.,.13,-1.);
-varying vec3 p;
-varying float altitude;
-varying vec3 norm;
+#include "res://landscape.gdshaderinc"
+uniform sampler2D rock : repeat_enable,filter_linear_mipmap_anisotropic;
+uniform sampler2D cliffs : repeat_enable,filter_linear_mipmap;
+uniform sampler2D turf : repeat_enable,filter_linear_mipmap;
+
+
 void vertex(){
- altitude=VERTEX.y;
- VERTEX.y=max(0.,VERTEX.y);
- norm=NORMAL;
+ vec2 pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
+ ivec2 ij=ivec2(mod(round(pos/20.)+768.,1536.));
+ vec2 code=texelFetch(relief,ij,0).rg;
+ float altitude=dot(round(code*255.),vec2(256.,1.))*.05-768.;
+ VERTEX.y=altitude;
  p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 void fragment(){
- vec2 uv=p.xz;
- vec3 eye=CAMERA_POSITION_WORLD-p;
- float d=length(eye);
- vec3 v=normalize(eye);
- vec3 col;
- float n=texture(grit,uv/22400.).r*.47+texture(grit,uv/7200.).g*.31+texture(grit,uv/1500.).b*.22;
- if(altitude<.5){
-  vec2 st=vec2(uv.x+uv.y*.4,uv.y*3.2)/16300.;
-  vec3 a=texture(grit,st+TIME*.00074).rgb;
-  vec3 b=texture(grit,st*3.9-TIME*.00124).bgr;
-  vec3 wave=normalize(vec3((a.x+b.z-1.)*.28,1.,(a.y+b.x-1.)*.31));
-  float glint=pow(max(0.,dot(reflect(-v,wave),normalize(sun))),74.);
-  float shallow=smoothstep(-350.,-12.,altitude+21.*n);
-  col=mix(vec3(.013,.149,.255),vec3(.06,.625,.62),shallow*shallow);
-  col+=vec3(.28,.38,.42)*pow(1.-max(v.y,0.),3.);
-  col+=.048*(a.b+b.g-1.)+glint*.84;
-  col=mix(col,vec3(.84,.98,1.),.82*smoothstep(-18.,0.,altitude+a.r*8.));
- }else{
-  float stone=smoothstep(.41,.83,1.-normalize(norm).y+n*.33+altitude*.00016);
-  vec3 green=mix(vec3(.034,.176,.12),vec3(.37,.52,.24),n);
-  col=mix(green,vec3(.50,.48,.45),stone);
-  col=mix(vec3(.88,.79,.58),col,smoothstep(7.,47.,altitude+n*18.));
-  col=mix(col,vec3(.98,.99,1.),smoothstep(snowline-80.,snowline+60.,altitude+n*160.));
-  col*=(.50+max(dot(normalize(norm),normalize(sun)),0.)*.78)*(.65+n*.72);
+ vec3 to_eye=CAMERA_POSITION_WORLD-p;
+ float d=max(1.,length(to_eye));
+ vec3 eye=to_eye/d;
+ vec2 uv=atlas(p.xz);
+ vec4 l=texture(baked,uv);
+ vec2 grad=texture(relief,uv).ba*2.-1.;
+ vec3 N=normalize(vec3(grad.x,sqrt(max(.001,1.-dot(grad,grad))),grad.y));
+ vec3 w=texture(weather_map,p.xz/2900.+vec2(.2,.15)).rgb;
+ vec2 ground=p.xz+36.*(w.xy-.5);
+ vec3 m=texture(weather_map,ground/675.).rgb;
+ vec2 slope=vec2(ground.x+ground.y*.71,(ground.x-ground.y)*.27-p.y*1.4);
+ vec4 stone=texture(rock,slope/364.);
+ vec3 layer=texture(cliffs,slope/vec2(760.,412.)+.07*m.xy).rgb;
+ vec3 grass=texture(turf,ground/316.).rgb;
+ vec3 coast=texture(coasts,ground/263.).rgb;
+ if(detail>0){
+  vec2 plane=vec2(p.x*.82-p.z,-p.y*1.15+.11*p.z);
+  vec4 detail_rock=texture(rock,plane/89.);
+  stone=mix(stone,detail_rock,.39*(1.-smoothstep(700.,5800.,d)));
+  grass=mix(grass,texture(turf,p.xz/67.).rgb,.46*(1.-smoothstep(150.,3200.,d)));
  }
- float fog=1.-exp(-d*d*.000000008-d*(.000032+wet*.00012));
- vec3 out_col=mix(max(vec3(0.),col)*light,haze,fog);
- if(parade>.0){
-  vec3 evening=mix(col*vec3(.83,.58,.51),vec3(.91,.58,.39),fog);
-  if(altitude<.5){
-   float glimmer=pow(max(dot(normalize(-v.xz),normalize(parade_sun.xz)),0.),62.);
-   evening+=glimmer*vec3(1.,.54,.17)*(.28+n*.96);
-  }
-  out_col=mix(out_col,evening,parade);
+ if(detail>=2 && d<1400.){
+  float near=1.-smoothstep(230.,1350.,d);
+  stone=mix(stone,texture(rock,slope/29.),near*.44);
+  grass=mix(grass,texture(turf,p.xz/19.).rgb,near*.38);
+  coast=mix(coast,texture(coasts,p.xz/18.).rgb,.57*near);
  }
- if(altitude<.5)out_col+=vec3(.01,.19,.16)*aurora*n;
- ALBEDO=out_col;
+ float wear=(stone.b-.5)*.17+(m.y-.5)*.29+(w.y-.5)*.21;
+ float steep=1.-N.y;
+ float cliff=smoothstep(.29,.69,steep+wear+.00007*p.y+arctic*.18);
+ float beach=(1.-smoothstep(7.,35.,p.y+8.*(m.y-.5)))*(1.-smoothstep(.12,.44,steep));
+ float line=430.+190.*(w.r-.5)+100.*(m.b-.5)+210.*wear+150.*N.x;
+ float snow=arctic*smoothstep(line-78.,line+63.,p.y+coast.g*73.)*(1.-smoothstep(.33,.66,steep+wear*.7));
+ float ice=arctic*smoothstep(970.,1430.,p.y)*(1.-smoothstep(.38,.68,steep));
+ float glacier=arctic*smoothstep(.54,.86,w.b+.18*m.x)*smoothstep(205.,680.,p.y)*(1.-smoothstep(.19,.58,steep));
+ snow=max(max(ice,glacier),snow);
+ snow=max(snow,arctic*smoothstep(610.,1100.,p.y)*.45);
+ float canopy=clamp(.21+1.25*(w.x-.32)+.8*(grass.b-.5)+.28*(m.y-.5),0.,1.);
+ float crown=texture(weather_map,p.xz/1650.).b;
+ float grooves=texture(cliffs,vec2(p.x+p.z*.62,p.y*1.45)/vec2(193.,430.)).b;
+ vec3 forest=mix(vec3(.012,.077,.058),vec3(.205,.355,.104),canopy);
+ forest=mix(forest,mix(vec3(.018,.056,.058),vec3(.161,.245,.184),canopy),arctic);
+ forest*=(.25+1.03*grass.b+.30*m.g)*(.63+.72*crown);
+ vec3 crag=mix(vec3(.23,.205,.166),vec3(.134,.169,.198),arctic);
+ crag*=max(.23,.14+.87*stone.b+.7*layer.b+.28*(m.y-.43));
+ crag=mix(crag,crag*vec3(.65,.76,.81),.46*(1.-layer.b));
+ vec3 shore=mix(vec3(.89,.75,.486),vec3(.21,.235,.243),arctic);
+ shore*=.77+.5*coast.r;
+ shore*=.48+.52*smoothstep(0.,5.,p.y+m.y);
+ vec3 snowfield=mix(vec3(.35,.51,.67),vec3(.93,.965,.995),clamp(.22+.99*coast.g+.22*(m.y-.5),0.,1.));
+ snowfield=mix(snowfield,vec3(.27,.63,.77)*(.55+coast.g*.67+.31*grooves),glacier*.85);
+ vec3 albedo=mix(mix(mix(forest,crag,cliff),shore,beach),snowfield,snow);
+ vec2 bump=mix(grass.rg,stone.rg,cliff)-.5;
+ vec3 normal=normalize(N+vec3(bump.x,bump.y*.45,bump.y)*mix(1.2,.36,snow));
+ float cast=mix(l.g,l.b,twilight);
+ float diffuse=max(0.,dot(normal,normalize(sun)));
+ float sunlit=diffuse*mix(.105,1.,cast)*cover(p.xz);
+ vec3 fill=mix(vec3(.33,.434,.57),vec3(.32,.376,.49),twilight)*(.54+.46*normal.y);
+ vec3 key=mix(vec3(1.10,1.025,.875),vec3(1.92,.94,.39),twilight);
+ vec3 daylight=(fill+sunlit*key)*light;
+ float ao=mix(.39,1.,l.r);
+ float sheen=pow(max(dot(normal,normalize(eye+normalize(sun))),0.),19.)*(.032+wet*.23)*cast*(1.-stone.a*.67);
+ float outcrop=clamp(.09+1.03*stone.b+.44*(layer.b-.5)+.46*m.r+.74*(grooves-.42),.23,1.48);
+ vec3 color=(albedo*daylight+sheen*light)*ao*mix(1.,outcrop,cliff*.7);
+ color+=dark*vec3(.028,.05,.082)*(.42+.58*normal.y);
+ color*=mix(vec3(1.),vec3(.56,.76,1.15),dark);
+ color=mix(color,albedo*vec3(.95,.47,.22)*(.4+sunlit)*ao,parade*.83);
+ color+=aurora*vec3(.018,.062,.073)*normal.y;
+ ALBEDO=aerial(color,eye,d);
 }

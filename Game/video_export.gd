@@ -1,5 +1,5 @@
 extends Node
-# Render at fixed timestamps in a UI-free viewport. Only one frame is in
+# Render at fixed timestamps without the playback controls. One frame is in
 # transit at a time, so long matches never require a folder of raw images.
 const FPS=30
 const SIZE=Vector2i(1280,720)
@@ -130,6 +130,15 @@ func render_movie(r,frames):
  camera.near=r.cam.near
  camera.far=r.cam.far
  camera.current=true
+ var hud
+ if r.full:
+  view.size_2d_override=Vector2i(1600,900)
+  view.size_2d_override_stretch=true
+  hud=sim.UI.new()
+  hud.sim=sim
+  hud.export_camera=camera
+  view.add_child(hud)
+  hud.size=Vector2(1600,900)
  var overlay=ColorRect.new()
  overlay.size=Vector2(SIZE)
  view.add_child(overlay)
@@ -148,6 +157,8 @@ func render_movie(r,frames):
   r.show_frame()
   camera.global_transform=r.cam.global_transform
   camera.fov=r.cam.fov
+  camera.near=r.cam.near
+  if hud:hud.queue_redraw()
   overlay.color=Color(.01,.025,.045,r.cut) if r.cut>0. else Color(1.,.82,.51,r.flash)
   var mix=r.flight_sound if r.full else Vector4(.48+r.rate*.31,-24.,1.,-80.)
   var flags=sound_flags(r,t)

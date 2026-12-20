@@ -28,7 +28,7 @@ func run():
  s.action("style")
  check(not s.world.sun.shadow_enabled,"low quality after weather change")
  s.style=0
- for level in [1,2,0,1]:
+ for level in [1,2,3,0,1]:
   s.action("quality")
   check(s.quality==level and s.world.sun.shadow_enabled==(level!=0),"quality switch")
  s.runway_start=false

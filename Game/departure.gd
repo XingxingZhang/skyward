@@ -22,7 +22,8 @@ var wheel_sound
 func build(s):
  sim=s
  position=Vector3(0,DECK,CENTER)
- strip=P.shader("res://strip.gdshader",{"grit":s.world.grit})
+ strip=P.shader("res://strip.gdshader",{"grit":s.world.grit,"pavement":preload("res://landscape/asphalt.png"),"turf":preload("res://landscape/turf.jpg")})
+ s.world.strip=strip
  var tarmac=PlaneMesh.new()
  tarmac.size=Vector2(258,2160)
  var surface=P.mesh(self,tarmac,strip)
@@ -61,6 +62,10 @@ func build(s):
     marker.outline_size=0
     marker.shaded=false
     add_child(marker)
+  for j in range(1,49):
+   var z=-1080+j*44
+   for offset in [132.,194.]:
+    P.block(blocks[2],Vector3(side*offset,-.024,z),Vector3(46,.052,.11))
   for j in 9:
    var z=915-j*233+side*39
    var x=side*(145 if j%2 else 157)
@@ -69,6 +74,10 @@ func build(s):
    P.block(blocks[2],Vector3(x,h,z),Vector3(58,1,86))
    P.block(blocks[4],Vector3(x,h+1.2,z),Vector3(43,1.54,80))
    P.block(blocks[3],Vector3(x-side*28.15,h*.422,z),Vector3(.4,h*.8,70.))
+   for r in 14:
+    P.block(blocks[2],Vector3(x-side*28.44,1.+r*(h*.052),z),Vector3(.25,.11,69.))
+   for r in range(-4,5):
+    P.block(blocks[0],Vector3(x,h+2.1,z+r*8.),Vector3(46,.29,.47))
    for u in range(-3,4):
     P.block(blocks[4],Vector3(x-side*28.6,h*.419,z+u*10),Vector3(.66,h*.84,.71))
     P.block(blocks[6],Vector3(x-side*28.65,h*.89,z+u*10),Vector3(.51,.28,4.2))
@@ -88,6 +97,13 @@ func build(s):
    P.block(blocks[3],p+Vector3(0,2.41,1.21),Vector3(2.24,.74,2.25))
    for u in [-1,1]:
     P.block(blocks[2],p+Vector3(0,.51,u*1.69),Vector3(2.42,1.,1.06))
+    P.block(blocks[6],p+Vector3(u*.78,1.16,2.61),Vector3(.34,.32,.1))
+    P.block(blocks[8],p+Vector3(u*.77,1.,-2.61),Vector3(.3,.21,.1))
+   P.block(blocks[5],p+Vector3(0,3.14,1.18),Vector3(1.21,.34,.43))
+   for k in 9:
+    var q=p+Vector3(0,0,k*4.7+8.)
+    P.block(blocks[8 if k%2 else 6],q+Vector3.UP*.55,Vector3(1.3,1.1,3.8))
+    P.block(blocks[6],q+Vector3.UP*1.18,Vector3(.75,.22,3.4))
  for j in range(-12,13):
   P.block(blocks[8],Vector3(j*2.2,.17,-1078),Vector3(.61,.3,.7))
   P.block(blocks[9],Vector3(j*2.2,.17,1078),Vector3(.61,.3,.7))
@@ -145,6 +161,7 @@ func begin(on_strip):
  rumble=0.
  runway_left=START-END
  strip.set_shader_parameter("wet",1. if sim.style==3 else 0.)
+ strip.set_shader_parameter("winter",float(sim.region))
  if on_strip:
   sim.pos=Vector3(0,DECK+gear_base,START)
   sim.speed=0.
