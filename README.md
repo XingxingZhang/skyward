@@ -1,5 +1,7 @@
 # 凌空 SKYWARD II · v2.12
 
+> **实验分支 · 绝境穿越**　下方 v2.12 下载链接指向正式版，不含战役。体验战役请用 Godot 4.6.1 打开本分支的 [游戏工程](Game/project.godot)，运行后在机库按 **4**。
+
 在碧海群岛和雪岭峡湾之间飞行。从跑道起飞，或直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
 [![下载 Windows 通用安装包 · v2.12](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Setup-v2.12.exe)
@@ -94,6 +96,10 @@ v2.10 用 Blender 重制了三款机型。进入机库，选择「原厂涂装�
 
 飞机外形、运动参数和座舱为游戏化设计。存档保存在本机，不随源码分发。
 
+## 本地战役试玩 · 绝境穿越
+
+在机库按 **4** 打开简报，或用 `Skyward-II.exe -- --vertical` 直达战役。战役包含独立的航母、雪谷、桥梁与星环场景，以及三档难度。参见[战役操作](Windows/飞行指南.md#战役-01--绝境穿越)。
+
 ## 工程
 
 使用 Godot 4.6.1 Standard 导入 [Game/project.godot](Game/project.godot)，运行 Main.tscn。主场景在运行时构造机场、飞行世界、飞机实例和 UI。工程包含所需全部美术资源，正常编辑和运行无需 V1、Node.js、Unity 或网络。首次打开要等待 Godot 导入 GLB 和纹理。
@@ -154,7 +160,7 @@ godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --f14-preview
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /target:exe /platform:anycpu /out:Windows\Skyward-Encoder.exe Tools\ReplayEncoder.cs
 ```
 
-构建脚本运行十组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
+构建脚本运行十一组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
 推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
 
