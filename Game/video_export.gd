@@ -95,7 +95,7 @@ func begin(whole):
 func write_header(r,frames):
  var out=pipe.stdio
  out.store_32(frames)
- out.store_32(int(not r.full))
+ out.store_32(2 if sim.mode==3 else int(not r.full))
  for wave in [sim.voice.stream,sim.shot_sounds[0],sim.shot_sounds[1],r.bloom_audio.stream,r.music.stream]:
   if wave.format!=AudioStreamWAV.FORMAT_16_BITS:return false
   var data=wave.data
@@ -104,6 +104,13 @@ func write_header(r,frames):
  return true
 
 func sound_flags(r,t):
+ if sim.mode==3:
+  if sim.mission.shot_time<0:return 0
+  if r.full:return 8 if ceili(sim.mission.shot_time*FPS)==roundi(t*FPS) else 0
+  if r.current.name!="极限撤离":return 0
+  var start=r.current.frames.front().time
+  var end=r.current.frames.back().time
+  return 8 if ceili((sim.mission.shot_time-start)/(end-start)*r.LENGTH*FPS)==roundi(r.phase*FPS) else 0
  if not r.full:
   return 8 if r.current.type=="impact" and is_equal_approx(r.phase,r.PEAK) else 0
  var flags=0
@@ -131,9 +138,11 @@ func render_movie(r,frames):
  camera.far=r.cam.far
  camera.current=true
  var hud
+ var gray_pass
  if r.full:
   view.size_2d_override=Vector2i(1600,900)
   view.size_2d_override_stretch=true
+  if sim.mode==3:gray_pass=sim.mission.create_gray(view)
   hud=sim.UI.new()
   hud.sim=sim
   hud.export_camera=camera
@@ -158,6 +167,7 @@ func render_movie(r,frames):
   camera.global_transform=r.cam.global_transform
   camera.fov=r.cam.fov
   camera.near=r.cam.near
+  if gray_pass:sim.mission.shade(gray_pass,r.hud.mission)
   if hud:hud.queue_redraw()
   overlay.color=Color(.01,.025,.045,r.cut) if r.cut>0. else Color(1.,.82,.51,r.flash)
   var mix=r.flight_sound if r.full else Vector4(.48+r.rate*.31,-24.,1.,-80.)

@@ -48,6 +48,10 @@ void fragment(){
  float beach=(1.-smoothstep(7.,35.,p.y+8.*(m.y-.5)))*(1.-smoothstep(.12,.44,steep));
  float line=430.+190.*(w.r-.5)+100.*(m.b-.5)+210.*wear+150.*N.x;
  float snow=arctic*smoothstep(line-78.,line+63.,p.y+coast.g*73.)*(1.-smoothstep(.33,.66,steep+wear*.7));
+ if(winter_pass){
+  snow=smoothstep(-.07,.045,p.y*.007+.055*m.g)*(1.-smoothstep(.13,.49,steep+wear));
+  cliff=max(cliff,smoothstep(.10,.37,steep));
+ }
  float ice=arctic*smoothstep(970.,1430.,p.y)*(1.-smoothstep(.38,.68,steep));
  float glacier=arctic*smoothstep(.54,.86,w.b+.18*m.x)*smoothstep(205.,680.,p.y)*(1.-smoothstep(.19,.58,steep));
  snow=max(max(ice,glacier),snow);
@@ -78,6 +82,10 @@ void fragment(){
  float ao=mix(.39,1.,l.r);
  float sheen=pow(max(dot(normal,normalize(eye+normalize(sun))),0.),19.)*(.032+wet*.23)*cast*(1.-stone.a*.67);
  float outcrop=clamp(.09+1.03*stone.b+.44*(layer.b-.5)+.46*m.r+.74*(grooves-.42),.23,1.48);
+ if(winter_pass){
+  daylight+=vec3(.18,.24,.31)*(.65+.35*normal.y);
+  albedo=mix(albedo,vec3(.78,.85,.91)*(.74+coast.g*.37),.42*snow);
+ }
  vec3 color=(albedo*daylight+sheen*light)*ao*mix(1.,outcrop,cliff*.7);
  color+=dark*vec3(.028,.05,.082)*(.42+.58*normal.y);
  color*=mix(vec3(1.),vec3(.56,.76,1.15),dark);

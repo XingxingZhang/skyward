@@ -104,10 +104,15 @@ func _draw():
   else:highlights()
   return
  if not sim.victory.active or sim.victory.t<8.:weather_overlay(sim.clock)
+ if sim.dialog=="vertical":
+  sim.mission.HUD.brief(self)
+  return
  if sim.state=="menu":menu()
  elif sim.victory.active:parade_ui()
  else:flight()
- if sim.dialog!="":modal()
+ if sim.dialog!="":
+  if sim.mode==3 and sim.state=="flying":sim.mission.HUD.dialog(self)
+  else:modal()
 
 func weather_overlay(clock):
  if sim.world.weather!=3:return
@@ -158,9 +163,10 @@ func menu():
    txt("机腹视角    /    拖动旋转 · 滚轮缩放",l,y+260,15,white,0.,1)
  var by=h-264
  button("paint",sim.paints[sim.paint]+"   ›",Rect2(l,by,144,43),sim.paint!=0)
- button("map",sim.maps[sim.region]+"   ›",Rect2(l+155,by,145,43),sim.region==1)
+ button("map" if sim.mode!=3 else "brief","暗影峡谷" if sim.mode==3 else sim.maps[sim.region]+"   ›",Rect2(l+155,by,145,43),sim.mode==3 or sim.region==1)
  button("style","飞行    "+sim.styles[sim.style]+"   ›",Rect2(l+311,by,148,43),sim.style!=0)
- button("departure","T    "+("跑道起飞" if sim.runway_start else "空中开局")+"    ⇄",Rect2(l+470,by,179,43),sim.runway_start)
+ if sim.mode==3:button("brief","航母弹射    ›",Rect2(l+470,by,179,43),true)
+ else:button("departure","T    "+("跑道起飞" if sim.runway_start else "空中开局")+"    ⇄",Rect2(l+470,by,179,43),sim.runway_start)
  txt("拖动旋转  /  滚轮缩放",right-416,by+28,14,white,1,1)
  button("spin","自动环绕",Rect2(right-397,by,121,43),sim.auto_spin)
  button("reset","复位  0",Rect2(right-265,by,121,43))
@@ -176,9 +182,9 @@ func menu():
   draw_texture_rect(thumb[i],Rect2(mid-tw*.5,r.position.y+47-tw*.25,tw,tw*.5),false)
   txt(sim.names[i],mid,h-62,21,amber if i==id else white,.5,2)
   if i==id:draw_rect(Rect2(mid-17,h-47,34,3),amber)
- for i in 3:
-  button("mode"+str(i),sim.modes[i],Rect2(right-350+i*120,h-171,110,45),i==sim.mode,false,16)
- button("start","进入跑道     ››" if sim.runway_start else "开始飞行     ››",Rect2(right-350,h-115,350,71),false,true,26)
+ for i in 4:
+  button("mode"+str(i),sim.modes[i] if i<3 else "战役  4",Rect2(right-350+i*89,h-171,83,45),i==sim.mode or i==3,false,15)
+ button("start","任务简报     ››" if sim.mode==3 else "进入跑道     ››" if sim.runway_start else "开始飞行     ››",Rect2(right-350,h-115,350,71),false,true,26)
 
 func runway_hud(s):
  var d=s.departure
@@ -217,6 +223,9 @@ func runway_hud(s):
   txt("偏离中心线  ·  按 "+("A 向左" if s.pos.x>0 else "D 向右"),center,h*.27,21,Color("ff9966"),.5,1)
 
 func flight(s=sim,cam=sim.camera):
+ if sim.mode==3:
+  sim.mission.HUD.flight(self,s.mission if recorded_hud else sim.mission.guide,cam)
+  return
  var on_runway=s.departure.phase!=sim.Departure.Phase.AIR
  var c=size*.5
  if s.stunt and s.view not in [2,3]:
@@ -578,7 +587,7 @@ func full_replay():
   draw_rect(Rect2(left,31,5,25),amber)
   txt("完整录像",left+18,53,24,white,0,1)
   txt(sim.names[sim.selected],left+140,52,18,amber,0,1)
-  txt("%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
+  txt("绝境穿越" if sim.mode==3 else "%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
   button("reel_exit","返回结算    Esc",Rect2(right-178,22,178,44))
  var y=h-87
  var track=Rect2(left,y-14,right-left,28)
@@ -633,7 +642,7 @@ func highlights():
  var dx=left+(1.-smoothstep(.04,.45,r.phase))*-32.
  draw_rect(Rect2(dx,y-68,5,73),amber)
  txt("0%d   /   0%d"%( [r.index+1,r.clips.size()] ),dx+22,y-47,21,amber,0,2)
- txt("第 %d 波   ·   %s"%( [r.current.wave,r.shot_name] ),dx+149,y-48,16,white,0,1)
+ txt("绝境穿越   ·   战役" if sim.mode==3 else "第 %d 波   ·   %s"%( [r.current.wave,r.shot_name] ),dx+149,y-48,16,white,0,1)
  txt(r.label,dx+20,y+2,40,white,0,1)
  txt("暂停" if r.paused else "定格" if r.rate<.001 else "%.2f ×"%r.rate,right,y-32,32,amber,1,2 if r.rate>.001 and not r.paused else 1)
  txt("比赛时间    "+sim.stamp(r.timecode),right,y+4,17,white,1.,1)

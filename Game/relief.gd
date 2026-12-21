@@ -8,8 +8,8 @@ const CELLS=96
 const SPAN=CELLS*STEP
 const TILES=N/CELLS
 const P=preload("res://parts.gd")
-const MAPS=[preload("res://landscape/isles_relief.png"),preload("res://landscape/fjord_relief.png")]
-const LIGHTS=[preload("res://landscape/isles_light.png"),preload("res://landscape/fjord_light.png")]
+const MAPS=[preload("res://landscape/isles_relief.png"),preload("res://landscape/fjord_relief.png"),preload("res://vertical/vertical_relief.png")]
+const LIGHTS=[preload("res://landscape/isles_light.png"),preload("res://landscape/fjord_light.png"),preload("res://vertical/vertical_light.png")]
 var data=PackedByteArray()
 var patches=[]
 var tiles=[]
@@ -86,7 +86,7 @@ func select_map(which,world):
  for mat in [world.land,world.water]:
   mat.set_shader_parameter("relief",heightfield)
   mat.set_shader_parameter("baked",LIGHTS[which])
-  mat.set_shader_parameter("arctic",float(which))
+  mat.set_shader_parameter("arctic",float(which!=0))
  previous=Vector3.INF
 
 func update(pos:Vector3,quality:int):

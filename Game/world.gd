@@ -114,7 +114,7 @@ func set_view(in_air,style):
  sky.set_shader_parameter("offset",.03 if not flying else .395 if evening or night else .23)
  sky.set_shader_parameter("twilight",float(evening or night))
  sky.set_shader_parameter("storm",float(storm))
- sky.set_shader_parameter("arctic",float(map==1 and in_air))
+ sky.set_shader_parameter("arctic",float(map>0 and in_air))
  sky.set_shader_parameter("sun",dir)
  sky.set_shader_parameter("night",1.0 if night else 0.0)
  sky.set_shader_parameter("tint",[Vector3(1.03,1.04,1.1),Vector3(1.02,.87,.74),Vector3(.043,.077,.16),Vector3(.4,.49,.6)][style])
@@ -131,13 +131,14 @@ func set_view(in_air,style):
  env.tonemap_exposure=[.91,.91,1.08,.97][style]
  env.fog_enabled=true
  env.fog_density=(.00003 if not storm else .000125) if flying else .00142
- var haze=[Color("aecbe0") if map!=1 else Color("aac3d5"),Color("fac391"),Color("10223c"),Color("768598")][style]
+ var haze=[Color("aecbe0") if map==0 else Color("aac3d5"),Color("fac391"),Color("10223c"),Color("768598")][style]
  env.fog_light_color=haze
  sky.set_shader_parameter("horizon",Vector3(haze.r,haze.g,haze.b))
  env.fog_sky_affect=.035
  env.fog_light_energy=(.78 if flying else .63) if not night else .47
  env.fog_sun_scatter=.045
  for mat in [land,water]:
+  mat.set_shader_parameter("winter_pass",map==2)
   mat.set_shader_parameter("haze",Vector3(haze.r,haze.g,haze.b))
   mat.set_shader_parameter("sun",dir)
   mat.set_shader_parameter("light",[1.06,.92,.15,.6][style])
@@ -272,7 +273,7 @@ func generate(which):
  terrain.select_map(map,self)
  if city:city.free()
  rng.seed=4709+map
- city=preload("res://coast_towns.gd").new()
+ city=preload("res://vertical/valley.gd").new() if map==2 else preload("res://coast_towns.gd").new()
  island.add_child(city)
  city.build(self)
  if clouds.is_empty():build_clouds()

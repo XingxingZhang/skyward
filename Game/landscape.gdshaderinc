@@ -5,6 +5,7 @@ uniform sampler2D coasts : repeat_enable, filter_linear_mipmap;
 uniform vec3 haze;
 uniform vec3 sun;
 uniform float arctic;
+uniform bool winter_pass=false;
 uniform float wet;
 uniform float parade;
 uniform float aurora;

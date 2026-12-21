@@ -140,11 +140,11 @@ internal static class ReplayEncoder
         readonly short[][] waves = new short[5][];
         readonly List<Effect> active = new List<Effect>();
         readonly byte[] pcm = new byte[Samples*4];
-        readonly bool highlights;
+        readonly int scoreMode;
         double engine, wheels;
         sealed class Effect { public int Id; public double Offset; }
-        public Mixer(BinaryReader input,bool music) {
-            highlights=music;
+        public Mixer(BinaryReader input,int music) {
+            scoreMode=music;
             for(int i=0;i<waves.Length;i++) {
                 int n=input.ReadInt32();
                 if(n<2 || n>8000000 || n%2!=0) throw new InvalidDataException();
@@ -176,7 +176,9 @@ internal static class ReplayEncoder
                 int pos=frame*Samples+i;
                 int music=(pos/2)*2;
                 double fade=Math.Min(1.0,Math.Min(pos/440.0,((long)count*Samples-pos)/4400.0));
-                bool score=highlights && music+1<waves[4].Length;
+                // Mode 2 carries the campaign's looping mono score.
+                if(scoreMode==2) mono+=waves[4][(pos/2)%waves[4].Length]*.36;
+                bool score=scoreMode==1 && music+1<waves[4].Length;
                 Put(i*4,fade*(mono+(score ? waves[4][music]*.70 : 0.0)));
                 Put(i*4+2,fade*(mono+(score ? waves[4][music+1]*.70 : 0.0)));
             }
@@ -186,7 +188,7 @@ internal static class ReplayEncoder
     static void Encode(string path,BinaryReader input) {
         int count=input.ReadInt32();
         if(count<=0) throw new InvalidDataException();
-        var mixer=new Mixer(input,input.ReadInt32()!=0);
+        var mixer=new Mixer(input,input.ReadInt32());
         Writer sink;
         Check(MFCreateSinkWriterFromURL(path,IntPtr.Zero,IntPtr.Zero,out sink));
         try {

@@ -158,6 +158,7 @@ func readout():
   "shadow":p.world.sun.shadow_enabled
  }
  for field in CONTINUOUS:state[field]=p.get(field)
+ if p.mode==3:state["mission"]=p.mission.guide
  return state
 
 func snapshot():
@@ -233,14 +234,14 @@ func archive(sample,force):
 
 func capture(force=false):
  var p=sim
- if active or p.mode!=2 or p.victory.active:return
+ if active or p.mode not in [2,3] or p.victory.active:return
  if recording.is_empty():
   for child in p.jet.get_children():
    if child.name.begins_with("Swing") or child.name.begins_with("Charm"):parts.append(child)
  if not recording.is_empty():
   var prev=recording.back().hud
   force=force or p.view!=prev.view or p.departure.phase!=prev.departure.phase or p.game.lock!=prev.game.lock
- if p.departing():
+ if p.mode==3 or p.departing():
   if force or recording.is_empty() or record_time-duration()>=interval-.0001:
    archive(snapshot(),force)
   return
@@ -379,6 +380,7 @@ func build_stage():
 func start(whole=false):
  if active or (whole and not available()) or (not whole and clips.is_empty()):return false
  full=whole
+ music.stream=sim.mission.music.stream if sim.mode==3 else SCORE
  # Highlights always use the directed cut. Only full recordings follow the pilot.
  original_view=whole
  controls_time=0.
@@ -389,6 +391,7 @@ func start(whole=false):
   "vapor":sim.vapor.visible,"victory":sim.victory.visible,"lights":sim.world.sun.light_energy,
   "sky":sim.world.env.ambient_light_energy,"clock":sim.world.clock,"lightning":sim.world.lightning}
  sim.dialog=""
+ if sim.mode==3:sim.mission.music.stream_paused=true
  sim.drag=false
  sim.stick=Vector2.ZERO
  sim.jet.hide()
@@ -412,11 +415,13 @@ func start(whole=false):
  cam.current=true
  if full:
   current={"type":"full","frames":recording}
+  if sim.mode==3 and not sim.movie.busy and DisplayServer.get_name()!="headless":music.play()
   for i in shot_tracks.size():shot_tracks[i].player.stream=sim.shot_sounds[i]
   speed_index=1
   rate=SPEEDS[speed_index]
   frame_cursor=0
   blast.hide()
+  fx_fired=false
   audio()
   seek(0.)
  else:play(0)
@@ -442,7 +447,7 @@ func play(i):
  show_frame()
 
 func audio():
- music.volume_db=-3. if sim.sound else -80.
+ music.volume_db=(-8. if sim.mode==3 else -3.) if sim.sound else -80.
  music.stream_paused=paused
  bloom_audio.stream_paused=paused
  bloom_audio.volume_db=-4. if sim.sound else -80.
@@ -453,6 +458,7 @@ func audio():
 func leave():
  if not active:return
  music.stop()
+ music.pitch_scale=1.
  bloom_audio.stop()
  for track in shot_tracks:track.player.stop()
  active=false
@@ -484,11 +490,19 @@ func leave():
  sim.world.sun.light_energy=backup.lights
  sim.world.env.ambient_light_energy=backup.sky
  sim.victory.audio()
+ if sim.mode==3:
+  sim.world.city.display(sim.mission.guide,sim.camera,sim.jet.global_transform)
+  sim.mission.shade(sim.mission.gray_pass,sim.mission.guide)
  sim.ui.queue_redraw()
 
 func seek(seconds):
  if not active or not full:return
  phase=clampf(seconds,0.,duration())
+ if sim.mode==3:
+  fx_fired=phase>=sim.mission.shot_time
+  if music.playing:
+   music.seek(fmod(phase,music.stream.get_length()))
+   music.stream_paused=paused
  end_hold=0.
  bloom_audio.stop()
  for track in shot_tracks:
@@ -507,6 +521,7 @@ func seek(seconds):
 func change_speed(step):
  speed_index=posmod(speed_index+step,SPEEDS.size())
  rate=SPEEDS[speed_index]
+ if sim.mode==3:music.pitch_scale=rate
 
 func reveal_controls():
  if original_view and not sim.ui.hide_reel:controls_time=2.
@@ -618,7 +633,12 @@ func restore_view(a,b,u,sample):
   hud.bay=hud.bay.duplicate()
   hud.bay.amount=sample.doors
  var pose=sample.hud.camera
- if u>0. and u<1.:
+ var camera_cut=false
+ if sim.mode==3:
+  var from=a.hud.mission
+  var to=b.hud.mission
+  camera_cut=from.reverse!=to.reverse or (from.d<808. and to.d>=808.) or (from.burst<0. and to.burst>=0.)
+ if u>0. and u<1. and not camera_cut:
   var eye=a.plane.affine_inverse()*a.hud.camera
   if a.hud.view==b.hud.view:
    eye=eye.interpolate_with(b.plane.affine_inverse()*b.hud.camera,u)
@@ -640,6 +660,9 @@ func show_frame():
  var frames=current.frames
  var clock_key="stamp" if full else "time"
  if full:timecode=phase
+ elif sim.mode==3:
+  timecode=lerpf(frames.front().time,frames.back().time,phase/LENGTH)
+  rate=(frames.back().time-frames.front().time)/LENGTH
  else:
   var span=minf(1.8,current.at-frames.front().time)
   var before=clampf(phase/PEAK,0.,1.)
@@ -658,7 +681,7 @@ func show_frame():
  var sample=a if u<.999999 else b
  shown=sample
  var gear=lead.get_node("Gear")
- gear.visible=full and sample.gear!=null
+ gear.visible=(full or sim.mode==3) and sample.gear!=null
  if gear.visible:
   gear.transform=a.gear.interpolate_with(b.gear,u) if a.gear!=null and b.gear!=null else sample.gear
  lead.get_node("Burn").visible=not full or sample.burn
@@ -706,7 +729,24 @@ func show_frame():
   sim.world.sun.shadow_enabled=false
   cam.near=.23
   if full:follow_shot(axis,p)
-  else:camera_shot(axis,p)
+  elif sim.mode!=3:camera_shot(axis,p)
+ if sim.mode==3:
+  var scene=sim.mission.interpolate(a.hud.mission,b.hud.mission,u)
+  if original_view:
+   hud.mission=scene
+   if scene.reverse or scene.burst>=0.:
+    lead.show()
+    sim.cockpit.hide()
+  else:
+   scene.reverse=false
+   if not full:
+    shot_name="雪谷追踪"
+    sim.mission.cine(cam,lead.global_transform,scene)
+  sim.world.city.display(scene,cam,lead.global_transform)
+  sim.mission.shade(sim.mission.gray_pass,scene if original_view else {})
+  if scene.burst>=0. and not fx_fired and not sim.movie.busy and sim.sound and not paused and not scrubbing:
+   fx_fired=true
+   if DisplayServer.get_name()!="headless":bloom_audio.play()
  lines.clear_surfaces()
  for o in glints:o.hide()
  lines.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -762,7 +802,7 @@ func show_frame():
    glints[n].modulate=color
    glints[n].pixel_size=radius*.22
    n+=1
- if not full:
+ if not full and sim.mode!=3:
   # Fade the recorded wing paths into twin, tapered light streaks.
   var prev=lead.global_transform
   var limit=maxi(0,frame_cursor-12)
@@ -794,7 +834,7 @@ func show_frame():
   cut=0.
   show_bursts()
   return
- flash=exp(-pow((phase-PEAK)/.087,2.))*(.115 if current.type=="impact" else .11)
+ flash=0. if sim.mode==3 else exp(-pow((phase-PEAK)/.087,2.))*(.115 if current.type=="impact" else .11)
  cut=1.-smoothstep(0.,.17,phase)*smoothstep(0.,.29,LENGTH-phase)
 
 func follow_shot(axis,p):

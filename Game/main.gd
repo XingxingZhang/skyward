@@ -16,7 +16,8 @@ const Vapor=preload("res://vapor.gd")
 var vapor
 const Highlights=preload("res://highlights.gd")
 var reel
-var movie=preload("res://video_export.gd").new()
+const VideoExport=preload("res://video_export.gd")
+var movie
 const Homecoming=preload("res://homecoming.gd")
 var victory
 const Arcade=preload("res://arcade.gd")
@@ -27,7 +28,9 @@ const english=["MIGHTY DRAGON","GYRFALCON","HIDDEN DRAGON","RAPTOR","TOMCAT","HO
 const agility=[1.,1.12,.88,1.16,.86,1.2,1.04,1.25,1.17]
 const pace=[1.07,.97,1.04,1.06,1.08,.94,.92,1.02,1.10]
 const views=["跟随视角","远景视角","立体座舱","无遮挡","翼尖视角","环绕镜头"]
-const modes=["自由飞行","穿环挑战","空中对战"]
+const modes=["自由飞行","穿环挑战","空中对战","绝境穿越"]
+const Mission=preload("res://vertical/mission.gd")
+var mission
 const styles=["晴空","黄昏","夜航","雷雨"]
 const maps=["碧海群岛","雪岭峡湾"]
 const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵"]
@@ -114,6 +117,9 @@ func _ready():
  victory=Homecoming.new()
  add_child(victory)
  victory.init(self)
+ mission=Mission.new()
+ add_child(mission)
+ mission.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
  paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
  if "--f22-preview" in OS.get_cmdline_user_args():preview_plane=3
@@ -142,6 +148,7 @@ func _ready():
  add_child(reel)
  vapor=Vapor.new()
  add_child(vapor)
+ movie=VideoExport.new()
  movie.sim=self
  add_child(movie)
  reel.init(self)
@@ -155,6 +162,7 @@ func _ready():
  blur_pass.hide()
  add_child(blur_pass)
  blur_pass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ mission.gray_pass=mission.create_gray(self)
  ui=UI.new()
  ui.sim=self
  var layer=CanvasLayer.new()
@@ -168,6 +176,9 @@ func _ready():
  choose(selected)
  apply_quality()
  update_port()
+ if "--vertical" in OS.get_cmdline_user_args():
+  choose(5)
+  mission.brief()
  if "--tour" in OS.get_cmdline_user_args() or OS.has_feature("editor") and "--shots" in OS.get_cmdline_user_args():
   arrival=0.
   screenshots()
@@ -183,6 +194,7 @@ func save_options():
  opt.set_value("game","plane",selected)
  opt.set_value("game","paint",paint)
  victory.store()
+ mission.store()
  opt.set_value("game","sound",sound)
  opt.save("user://pilot.cfg")
 
@@ -438,12 +450,14 @@ func update_port():
 
 func departing():return departure.phase!=Departure.Phase.AIR
 
-func launch():
+func launch(rewind=false):
  if examining:inspect_bay(false)
  if bay:bay.reset(crew.size())
  reel.reset()
+ mission.cleanup()
  victory.cleanup()
  ui.clean=false
+ ui.taps.clear()
  dialog=""
  state="flying"
  if mode==2:victory.prepare()
@@ -468,12 +482,12 @@ func launch():
  rest=[0.,0.]
  time_scale=1.
  view=2
- world.generate(region)
+ world.generate(2 if mode==3 else region)
  world.set_view(true,style)
  jet.get_node("Gear").hide()
  jet.get_node("Burn").show()
- departure.begin(runway_start)
- if runway_start:
+ departure.begin(runway_start and mode!=3)
+ if runway_start and mode!=3:
   game.clear()
   game.ammo=crew.size()
   game.warn=0.
@@ -483,6 +497,11 @@ func launch():
  update_pods()
  camera.h_offset=0.
  camera.v_offset=0.
+ if mode==3:
+  departure.hide()
+  mission.begin(rewind)
+  save_options()
+  return
  set_view(0 if selected==preview_plane and mode==0 else 2)
  update_flight(0.)
  save_options()
@@ -491,8 +510,10 @@ func launch():
 func hangar():
  if bay:bay.reset(crew.size())
  reel.reset()
+ mission.cleanup()
  victory.cleanup()
  dialog=""
+ ui.taps.clear()
  state="menu"
  drag=false
  game.clear()
@@ -546,7 +567,18 @@ func action(key):
    runway_start=not runway_start
    best=records[int(runway_start)]
    save_options()
-  "start":launch()
+  "mode3","brief":
+   if state=="menu":mission.brief()
+  "cancel_brief":
+   mode=0
+   dialog=""
+   ui.taps.clear()
+   update_pods()
+  "retry_vertical":mission.retry()
+  "cast":mission.catapult()
+  "start":
+   if state=="menu" and mode==3 and dialog!="vertical":mission.brief()
+   else:launch()
   "back":hangar()
   "resume":dialog=""
   "help":dialog="help"
@@ -591,6 +623,7 @@ func action(key):
   "left":start_roll(1)
   "right":start_roll(-1)
   _:
+   if key.begins_with("level_"):mission.difficulty=clampi(int(key.trim_prefix("level_")),0,2)
    if key.begins_with("pick"):choose(int(key.trim_prefix("pick")))
    if key.begins_with("mode"):mode=int(key.trim_prefix("mode"));update_pods()
  if not key in ["start","left","right","cobra","leaf"]:beep(600,.07)
@@ -610,6 +643,7 @@ func _input(e):
   if reel.active:
    reel.control(k)
    return
+  if mode==3 and (dialog=="vertical" or state=="flying") and mission.key(k):return
   if k==KEY_F and reel.available():
    action("recording")
    return
@@ -628,7 +662,8 @@ func _input(e):
    match k:
     KEY_LEFT:choose(selected-1)
     KEY_RIGHT:choose(selected+1)
-    KEY_ENTER,KEY_KP_ENTER:launch()
+    KEY_ENTER,KEY_KP_ENTER:action("start")
+    KEY_4:action("brief")
     KEY_T:action("departure")
     KEY_I:action("bay")
     KEY_U:action("honors")
@@ -651,7 +686,9 @@ func _input(e):
    if k in [KEY_J,KEY_G,KEY_K,KEY_L,KEY_F,KEY_B,KEY_N,KEY_R]:return
   match k:
    KEY_ESCAPE,KEY_P:action("pause")
-   KEY_R:launch()
+   KEY_R:
+    if mode==3:mission.retry()
+    else:launch()
    KEY_C:if not stunt:set_view(view+1)
    KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:if not stunt:set_view(k-KEY_1)
    KEY_Z:start_roll(1)
@@ -721,7 +758,7 @@ func _exit_tree():
  if is_instance_valid(cue):cue.stop()
 
 func _notification(what):
- if movie and (movie.busy or movie.message!=""):return
+ if is_instance_valid(movie) and (movie.busy or movie.message!=""):return
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_jet and reel.active:
   reel.scrubbing=false
   if not ("--test" in OS.get_cmdline_user_args() or "--tour" in OS.get_cmdline_user_args()):reel.paused=true;reel.audio()
@@ -774,6 +811,9 @@ func animate_stunt(dt):
 func update_flight(delta):
  if reel.active:
   reel.update(delta)
+  return
+ if mode==3:
+  mission.tick(delta)
   return
  if mode==2 and not victory.active:reel.record_time+=delta
  animate_stunt(delta)
@@ -889,6 +929,7 @@ func render_flight(delta,dt):
   camera.fov=lerpf(62.+maxf(speed-320.,0.)*.018+6*boost,47.,slow)
  vapor.update(self,delta)
  world.update_world(dt,pos,gate if mode==1 and not departing() else -1)
+ if mode==3:return
  if victory.active:
   victory.after_camera(dt)
   return
@@ -951,6 +992,7 @@ func _process(delta):
  var strength=boost if view in [0,1,3] else 0.
  blur_pass.visible=motion_blur and strength>.08 and state=="flying" and dialog=="" and not reel.active and not victory.active
  if blur_pass.visible:blur_pass.material.set_shader_parameter("amount",strength)
+ if mission.in_stage:mission.audio()
  var audible=sound and state=="flying" and dialog==""
  var mix=reel.flight_sound if reel.full else flight_mix(view==2)
  if reel.active:
