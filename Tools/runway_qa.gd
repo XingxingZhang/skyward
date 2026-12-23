@@ -90,10 +90,19 @@ func run():
  s.hangar()
  for idx in 8:
   s.choose(idx)
-  s.mode=idx%3
+  s.mode=2 if idx==6 else idx%3
   s.region=idx/4
   s.style=idx%4
   s.launch()
+  var prepared=[]
+  if s.mode==2:
+   check(s.game.burst_pool.size()==3,"effects ready before takeoff")
+   for model in s.game.lineup(idx,1):
+    var rival=s.game.roster.get(model)
+    check(rival!=null and not rival.visible,"hidden rival ready "+str(model))
+    prepared.append(rival)
+  elif idx<2:
+   check(s.game.roster.is_empty() and s.game.burst_pool.is_empty(),"no duel loading outside combat")
   s.set_view(idx%6)
   s.thrust=1.
   advance(256)
@@ -106,7 +115,10 @@ func run():
   advance(175)
   check(not s.departing() and s.pos.y>130. and s.dialog=="","climb "+str(idx))
   check(s.jet.get_node("Gear").visible==false and s.elapsed>0.,"retracted "+str(idx))
-  if s.mode==2:check(s.game.targets.size()==3,"deferred rivals")
+  if s.mode==2:
+   check(s.game.targets.size()==3,"deferred rivals")
+   check(s.game.rivals==prepared and s.game.wave==1,"reuse prepared first wave")
+   for target in s.game.targets:check(target.o.is_visible_in_tree(),"rival visible after climb")
   print(s.names[idx]," altitude ",s.pos.y," m, position ",s.pos.z," airborne time ",s.elapsed)
   if s.mode==1:
    for j in 1900:

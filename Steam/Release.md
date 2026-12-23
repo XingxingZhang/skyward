@@ -1,6 +1,6 @@
 # 凌空 SKYWARD II · Steam 交付说明
 
-本目录为 Windows x64 的离线候选构建，基于 v2.12.2。主程序与 PCK 分离，支持 SteamPipe 增量更新。开发工具、商店图片、用户数据和密钥均不进入游戏目录。没有附带测试 App ID、Steamworks SDK 或第三方登录器。
+本目录为 Windows x64 的离线候选构建，基于 v2.12.3。主程序与 PCK 分离，支持 SteamPipe 增量更新。开发工具、商店图片、用户数据和密钥均不进入游戏目录。没有附带测试 App ID、Steamworks SDK 或第三方登录器。
 
 ## 1. 启动和核对
 

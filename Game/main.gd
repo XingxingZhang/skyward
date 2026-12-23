@@ -449,7 +449,9 @@ func launch():
  ui.clean=false
  dialog=""
  state="flying"
- if mode==2:victory.prepare()
+ if mode==2:
+  victory.prepare()
+  game.prepare_duel()
  drag=false
  look=Vector2.ZERO
  stick=Vector2.ZERO

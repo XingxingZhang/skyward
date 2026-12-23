@@ -1,6 +1,6 @@
 # Steam 版构建
 
-v2.12.2 保留两张地图、三种玩法和本地回放。专用的 Steam Windows x64 导出预设使用 steam_pc 功能标记，应用数据与普通 PC 版本的 pilot.cfg 分离。商店后端、真实编号以及 Steamworks SDK 均不参与游戏启动。除 Steam 预设外，原导出预设保留单文件 PCK 嵌入方式。
+v2.12.3 保留两张地图、三种玩法和本地回放。专用的 Steam Windows x64 导出预设使用 steam_pc 功能标记，应用数据与普通 PC 版本的 pilot.cfg 分离。商店后端、真实编号以及 Steamworks SDK 均不参与游戏启动。除 Steam 预设外，原导出预设保留单文件 PCK 嵌入方式。
 
 ## 构建
 

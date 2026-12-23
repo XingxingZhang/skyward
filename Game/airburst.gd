@@ -2,7 +2,7 @@ extends Node3D
 # Deterministic, time-sampled effects so a paused or replayed frame matches.
 const P=preload("res://parts.gd")
 const END=2.92
-static var turbulence
+const TURBULENCE=preload("res://art/ember_noise.png")
 var billows=ImmediateMesh.new()
 var traces=ImmediateMesh.new()
 var haze
@@ -16,25 +16,6 @@ var variation=0.
 var particles=[]
 var time=0.
 
-static func noise_map():
- if turbulence:return turbulence
- var f=FastNoiseLite.new()
- f.frequency=.036
- f.fractal_octaves=5
- f.seed=301
- var image=Image.create(256,256,false,Image.FORMAT_RGB8)
- for i in 3:
-  f.seed+=385
-  var layer=f.get_seamless_image(256,256,false,false,.2)
-  for y in 256:
-   for x in 256:
-    var c=image.get_pixel(x,y)
-    c[i]=layer.get_pixel(x,y).r
-    image.set_pixel(x,y,c)
- image.generate_mipmaps()
- turbulence=ImageTexture.create_from_image(image)
- return turbulence
-
 func make(parent,texture):
  parent.add_child(self)
  var additive=StandardMaterial3D.new()
@@ -44,7 +25,7 @@ func make(parent,texture):
  additive.cull_mode=BaseMaterial3D.CULL_DISABLED
  additive.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
  additive.render_priority=4
- haze=P.shader("res://ember.gdshader",{"turbulence":noise_map()})
+ haze=P.shader("res://ember.gdshader",{"turbulence":TURBULENCE})
  for pair in [[billows,haze],[traces,additive]]:
   var m=P.mesh(self,pair[0],pair[1])
   m.cast_shadow=0

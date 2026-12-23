@@ -1,6 +1,6 @@
 # 凌空 · SKYWARD II  /  Steam Windows
 
-版本 2.12.2 · Godot 4.6.1 · Windows x64 · 单人游戏
+版本 2.12.3 · Godot 4.6.1 · Windows x64 · 单人游戏
 
 在 Steam 库中点击「开始游戏」。独立测试时请保留整个游戏目录，双击 Skyward-II.exe 启动。按 F10 进入设置，Esc 返回或退出。游戏界面为简体中文。
 

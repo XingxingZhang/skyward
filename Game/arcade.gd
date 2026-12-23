@@ -30,6 +30,7 @@ var tracer
 const Burst=preload("res://airburst.gd")
 var rivals=[]
 var roster={}
+var warmed_duels={}
 var hits=[]
 var last_foe=-1
 var last_model=-1
@@ -77,15 +78,64 @@ func make_rival(id):
   light.position=box.get_center()+Vector3(side*(box.size.x*.5-.45),0,.23)
  return jet
 
+# Prepare hidden actors while loading the sortie. Only spawn() starts combat.
+func prepare_duel():
+ if burst_pool.is_empty():
+  for i in 3:burst_pool.append(Burst.new().make(self,sim.vapor.smoke_tex))
+ var planes=[]
+ for round_index in range(1,4):
+  for id in lineup(sim.selected,round_index):
+   if not roster.has(id):
+    var o=make_rival(id)
+    o.hide()
+    add_child(o)
+    roster[id]=o
+   if not roster[id] in planes:planes.append(roster[id])
+ if not sim.runway_start or DisplayServer.get_name()=="headless":return
+ var key=Vector3i(sim.selected,sim.region,sim.quality)
+ if warmed_duels.has(key):return
+ warmed_duels[key]=true
+ warm_rivals(planes)
+ if sim.quality>0 and not RenderingServer.frame_pre_draw.is_connected(warm_flight):
+  RenderingServer.frame_pre_draw.connect(warm_flight,CONNECT_ONE_SHOT)
+
+# The first stationary frame also needs the flight shaders without runway
+# shadows. Restore the sun before taxiing; do not change the recorded HUD.
+func warm_flight():
+ if sim.departure.phase!=sim.Departure.Phase.ROLL or not sim.world.sun.shadow_enabled:return
+ sim.world.sun.shadow_enabled=false
+ RenderingServer.frame_post_draw.connect(restore_shadows,CONNECT_ONE_SHOT)
+
+func restore_shadows():
+ if sim.departure.phase==sim.Departure.Phase.ROLL:sim.world.sun.shadow_enabled=true
+
+# Hidden nodes don't upload their geometry on the compatibility renderer.
+# Draw shared meshes once offscreen, without touching the runway or replay.
+func warm_rivals(planes):
+ var preview=SubViewport.new()
+ preview.size=Vector2i(96,96)
+ preview.msaa_3d=get_viewport().msaa_3d
+ preview.scaling_3d_scale=get_viewport().scaling_3d_scale
+ preview.world_3d=World3D.new()
+ preview.world_3d.environment=sim.world.env
+ preview.render_target_update_mode=SubViewport.UPDATE_ONCE
+ add_child(preview)
+ var sun=DirectionalLight3D.new()
+ preview.add_child(sun)
+ var camera=Camera3D.new()
+ preview.add_child(camera)
+ camera.fov=62.
+ camera.position.z=60.
+ for plane in planes:
+  var copy=plane.duplicate(0)
+  preview.add_child(copy)
+  copy.show()
+ RenderingServer.frame_post_draw.connect(preview.queue_free,CONNECT_ONE_SHOT)
+
 func cast_wave():
  for rival in rivals:rival.hide()
  rivals=[]
- for id in lineup(sim.selected,wave):
-  if not roster.has(id):
-   var o=make_rival(id)
-   add_child(o)
-   roster[id]=o
-  rivals.append(roster[id])
+ for id in lineup(sim.selected,wave):rivals.append(roster[id])
 
 func init(s):
  sim=s
@@ -141,10 +191,7 @@ func reset():
  timer=0.
  alarm=0.
  bank_time=sim.yaw
- if sim.mode==2:
-  if burst_pool.is_empty():
-   for i in 3:burst_pool.append(Burst.new().make(self,sim.vapor.smoke_tex))
-  spawn()
+ if sim.mode==2:spawn()
 
 func spawn():
  wave+=1
