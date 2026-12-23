@@ -93,12 +93,15 @@ func render_pulse(p,s):
  var age=s.age
  var src=p.pos+p.jet.basis*pulse_start
  var forward=-p.jet.basis.z
+ if s.has("origin"):
+  src=s.origin
+  forward=s.dir
  var d=s.o.position-src
  # A short, depth-tested streak replaces the old multi-frame HUD polyline.
  # Discard stale samples behind the visible nose, especially during a roll.
  visible=d.dot(forward)>0.01 and not p.camera.is_position_behind(s.o.position)
  if not visible:return
- var t=smoothstep(0.,.12,age)
+ var t=1. if s.has("origin") else smoothstep(0.,.12,age)
  var end=src.lerp(s.o.position,.14+.86*t)
  var start=end.move_toward(src,minf(23.,(end-src).length()*.83))
  start=start.lerp(src,1.-smoothstep(.015,.057,age))
@@ -124,7 +127,9 @@ func render_shot(p,s,dt):
  var src=p.pos+p.jet.basis*socket
  var point=s.o.position
  var direction=-p.jet.basis.z
- if incoming:
+ if s.has("origin"):
+  direction=s.dir
+ elif incoming:
   direction=(p.pos-point).normalized()
   if direction.length_squared()<.001:direction=p.jet.basis.z
  else:

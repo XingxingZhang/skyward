@@ -27,7 +27,9 @@ const english=["MIGHTY DRAGON","GYRFALCON","HIDDEN DRAGON","RAPTOR","TOMCAT","HO
 const agility=[1.,1.12,.88,1.16,.86,1.2,1.04,1.25,1.17]
 const pace=[1.07,.97,1.04,1.06,1.08,.94,.92,1.02,1.10]
 const views=["跟随视角","远景视角","立体座舱","无遮挡","翼尖视角","环绕镜头"]
-const modes=["自由飞行","穿环挑战","空中对战"]
+const DOGFIGHT=3
+const modes=["自由飞行","穿环挑战","空中对战","狗斗"]
+var dog=preload("res://dogfight.gd").new()
 const styles=["晴空","黄昏","夜航","雷雨"]
 const maps=["碧海群岛","雪岭峡湾"]
 const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵"]
@@ -164,6 +166,8 @@ func _ready():
  layer.add_child(ui)
  ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  make_audio()
+ add_child(dog)
+ dog.setup(self)
  departure=Departure.new()
  world.island.add_child(departure)
  departure.build(self)
@@ -173,6 +177,7 @@ func _ready():
  if "--tour" in OS.get_cmdline_user_args() or OS.has_feature("editor") and "--shots" in OS.get_cmdline_user_args():
   arrival=0.
   screenshots()
+ elif "--dogfight" in OS.get_cmdline_user_args():action("mode3")
 
 func save_options():
  if "--tour" in OS.get_cmdline_user_args() or OS.has_feature("editor") and ("--shots" in OS.get_cmdline_user_args() or "--test" in OS.get_cmdline_user_args()):return
@@ -452,6 +457,7 @@ func launch():
  if mode==2:
   victory.prepare()
   game.prepare_duel()
+ elif mode==DOGFIGHT:victory.prepare()
  drag=false
  look=Vector2.ZERO
  stick=Vector2.ZERO
@@ -477,23 +483,26 @@ func launch():
  world.set_view(true,style)
  jet.get_node("Gear").hide()
  jet.get_node("Burn").show()
- departure.begin(runway_start)
- if runway_start:
+ var from_runway=runway_start and mode!=DOGFIGHT
+ departure.begin(from_runway)
+ if from_runway:
   game.clear()
   game.ammo=crew.size()
   game.warn=0.
   game.incoming=0.
   game.count=0
  else:game.reset()
+ if mode==DOGFIGHT:dog.start()
  update_pods()
  camera.h_offset=0.
  camera.v_offset=0.
- set_view(0 if selected==preview_plane and mode==0 else 2)
+ set_view(0 if mode==DOGFIGHT or selected==preview_plane and mode==0 else 2)
  update_flight(0.)
  save_options()
  beep(475,.2,870)
 
 func hangar():
+ if mode==DOGFIGHT:dog.clear()
  if bay:bay.reset(crew.size())
  reel.reset()
  victory.cleanup()
@@ -523,6 +532,7 @@ func set_view(i):
  if elapsed>.05:show_note(views[view],1.)
 
 func finish(msg):
+ if mode==DOGFIGHT:dog.capture(false)
  if mode==2 and not victory.active:
   victory.loss()
   if not departing():reel.capture(true)
@@ -554,15 +564,20 @@ func action(key):
    save_options()
    get_tree().quit()
   "departure":
+   if mode==DOGFIGHT:return
    runway_start=not runway_start
    best=records[int(runway_start)]
    save_options()
   "start":launch()
   "back":hangar()
-  "resume":dialog=""
+  "resume":
+   dialog=""
+   if mode==DOGFIGHT:dog.capture(true)
   "help":dialog="help"
   "dismiss":dialog="pause" if state=="flying" else ""
-  "pause":dialog="pause";drag=false;stick=Vector2.ZERO
+  "pause":
+   dialog="pause";drag=false;stick=Vector2.ZERO
+   if mode==DOGFIGHT:dog.capture(false)
   "sound":
    sound=not sound
    if not sound:cue.stop();game.boom.stop()
@@ -605,7 +620,11 @@ func action(key):
   _:
    if key.begins_with("pc_"):pc.adjust(key)
    if key.begins_with("pick"):choose(int(key.trim_prefix("pick")))
-   if key.begins_with("mode"):mode=int(key.trim_prefix("mode"));update_pods()
+   if key.begins_with("mode"):
+    var next_mode=int(key.trim_prefix("mode"))
+    if next_mode==DOGFIGHT and mode!=DOGFIGHT and selected!=0:choose(0)
+    mode=next_mode
+    update_pods()
  if not key in ["start","left","right","cobra","leaf"]:beep(600,.07)
 
 func _input(e):
@@ -647,6 +666,10 @@ func _input(e):
    if k==KEY_ESCAPE or k==KEY_P:action("dismiss" if dialog=="help" else "back" if dialog=="end" else "resume")
    if k==KEY_ENTER:action("start" if dialog=="end" else "dismiss" if dialog=="help" else "resume")
    return
+  if state=="flying" and mode==DOGFIGHT:
+   if k in [KEY_ESCAPE,KEY_P]:action("pause")
+   else:dog.handle_key(k)
+   return
   if k==KEY_V and selected==4 and not victory.active:action("sweep")
   if state=="menu":
    match k:
@@ -686,6 +709,9 @@ func _input(e):
    KEY_N:action("leaf")
    KEY_J,KEY_K,KEY_L,KEY_F,KEY_G:
     if not departing() and mode!=1 and not stunt:game.key(k)
+ if state=="flying" and mode==DOGFIGHT and dialog=="" and (e is InputEventMouseButton or e is InputEventMouseMotion):
+  dog.handle_mouse(e)
+  return
  if reel.active and e is InputEventMouseMotion:reel.reveal_controls()
  if reel.scrubbing and e is InputEventMouseMotion:
   ui.scrub(e.position.x)
@@ -814,7 +840,7 @@ func update_flight(delta):
  var ag=agility[selected]
  if not departing() and not victory.active:elapsed+=dt
  notice_time-=dt
- if not drag and (not pc.active or pc.device<0):look=look.lerp(Vector2.ZERO,1.-exp(-5.*dt))
+ if not drag and not (mode==DOGFIGHT and key(KEY_C)) and (not pc.active or pc.device<0):look=look.lerp(Vector2.ZERO,1.-exp(-5.*dt))
  thrust=clampf(thrust+(key(KEY_W)-key(KEY_S))*dt*.38,0.,1.)
  boost=lerpf(boost,key(KEY_SHIFT) if not departing() else 0.,1.-exp(-4.5*dt))
  if departing() and key(KEY_SHIFT):thrust=move_toward(thrust,1.,dt*.78)
@@ -831,7 +857,9 @@ func update_flight(delta):
    ideal=175.
   else:
    nose=clampf(nose,-.26,.38)
- if departing():
+ if mode==DOGFIGHT:
+  dog.fly(dt,steering,nose)
+ elif departing():
   departure.move(dt,steering,nose,key(KEY_S)>0.)
  else:
   departure.transition=move_toward(departure.transition,0.,dt*.32)
@@ -891,6 +919,7 @@ func render_flight(delta,dt):
  else:
   camera.near=.16
   var follow=Basis.from_euler(Vector3(pitch*.86,-yaw,bank*.21))
+  if mode==DOGFIGHT:follow=dog.chase_basis(dt)
   var d=46. if view==1 else 29.
   var a=0.
   var high=.32 if view==1 else .252
@@ -907,7 +936,7 @@ func render_flight(delta,dt):
     d=lerpf(d,39.,slow)
     aim*=1.-slow
    elif view==5:
-    if not drag:around+=dt*.32
+    if not drag and not (mode==DOGFIGHT and key(KEY_C)):around+=dt*.32
     a=around
     high=orbit_height
     d=29.*orbit_zoom/sqrt(1.+high*high)
@@ -920,6 +949,7 @@ func render_flight(delta,dt):
    camera.look_at(pos+aim,follow.y)
    if stunt:camera.rotate_z(-leaf_roll*.09 if stunt=="落叶飘" else .18*slow)
   camera.fov=lerpf(62.+maxf(speed-320.,0.)*.018+6*boost,47.,slow)
+ if mode==DOGFIGHT:dog.camera(dt)
  vapor.update(self,delta)
  world.update_world(dt,pos,gate if mode==1 and not departing() else -1)
  if victory.active:
@@ -936,6 +966,7 @@ func render_flight(delta,dt):
    beep(710+gate*28,.21)
    show_note("通过第 %d 环"%gate,1.)
    if gate==12:finish("穿环完成")
+ elif mode==DOGFIGHT:dog.tick(dt)
  else:
   game.tick(dt)
   if mode==2 and dialog=="" and not victory.active and not reel.active:

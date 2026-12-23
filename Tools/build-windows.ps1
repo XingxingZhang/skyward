@@ -24,7 +24,7 @@ function Invoke-GodotBuild {
     Write-Host "$Step passed"
 }
 Invoke-GodotBuild 'import' @('--import')
-foreach ($suite in 'qa','scenery_qa','runway_qa','reel_qa','pov_qa','home_qa','bay_qa','duel_qa') {
+foreach ($suite in 'qa','scenery_qa','runway_qa','reel_qa','pov_qa','home_qa','bay_qa','duel_qa','dogfight_qa') {
     Invoke-GodotBuild $suite @('--script', "$PSScriptRoot/$suite.gd", '--', '--test')
 }
 Invoke-GodotBuild 'f14_qa' @('--script', "$PSScriptRoot/f14_qa.gd", '--', '--test', '--f14-preview')

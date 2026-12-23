@@ -99,6 +99,7 @@ func connection(id,connected):
 
 func display_text(id,text):
  if not active:return text
+ if id=="start" and sim.state=="menu" and sim.mode==sim.DOGFIGHT:return "开始狗斗    ≡"
  return {"start":"开始飞行    ≡" if sim.state=="menu" and not sim.runway_start else "进入跑道    ≡" if sim.state=="menu" else "重新飞行",
   "settings":"游戏设置","exit":"退出   B","view":sim.views[sim.view]+"   Y","pause":"暂停   ≡",
   "honors":"飞行荣誉","blur":"动态模糊  "+("开" if sim.motion_blur else "关"),
@@ -188,6 +189,20 @@ func press(b):
    JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN}
   if keys.has(b):sim.reel.control(keys[b])
   return
+ if now=="flight" and sim.mode==sim.DOGFIGHT:
+  match b:
+   JOY_BUTTON_START:sim.action("pause")
+   JOY_BUTTON_Y:sim.action("view")
+   JOY_BUTTON_LEFT_SHOULDER:sim.dog.start_move(1,-1.)
+   JOY_BUTTON_RIGHT_SHOULDER:sim.dog.start_move(1,1.)
+   JOY_BUTTON_DPAD_UP:sim.dog.start_move(3)
+   JOY_BUTTON_DPAD_DOWN:sim.dog.start_move(4)
+   JOY_BUTTON_DPAD_LEFT:sim.dog.start_move(2)
+   JOY_BUTTON_DPAD_RIGHT:sim.dog.start_move(5)
+   JOY_BUTTON_X:sim.dog.handle_key(KEY_R)
+   JOY_BUTTON_A:sim.dog.handle_key(KEY_K)
+   JOY_BUTTON_B:sim.dog.handle_key(KEY_X)
+  return
  if now in ["flight","parade"]:
   match b:
    JOY_BUTTON_START:sim.action("pause")
@@ -263,6 +278,7 @@ func value(k):
   KEY_UP:return maxf(0.,axis(JOY_AXIS_LEFT_Y)*(1. if invert else -1.))
   KEY_W:return maxf(0.,axis(JOY_AXIS_TRIGGER_RIGHT))
   KEY_S:return maxf(0.,axis(JOY_AXIS_TRIGGER_LEFT))
+  KEY_SPACE:return float(held.get(JOY_BUTTON_BACK,false)) if sim.mode==sim.DOGFIGHT else 0.
   KEY_G:return float(held.get(JOY_BUTTON_RIGHT_STICK,false))
   KEY_SHIFT:return float(held.get(JOY_BUTTON_LEFT_STICK,false))
   KEY_Z:return float(held.get(JOY_BUTTON_LEFT_SHOULDER,false))
