@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-# A retry build is checked out from the original release tag, including its installer tests.
-env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || (github.ref == 'refs/heads/main' && github.event.before == 'a5ee77e5b3aaaf3dc95c8f0f3b02678c3798d243' && startsWith(github.event.head_commit.message, 'Retry v2.12.1 release') && 'v2.12.1') || '' }}
-
 jobs:
   build:
     runs-on: windows-2025
@@ -19,7 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
           persist-credentials: false
       - name: Set up Godot 4.6.1 Standard
         shell: pwsh
@@ -78,7 +73,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
           persist-credentials: false
           sparse-checkout: Tools
       - uses: actions/download-artifact@v7
@@ -95,7 +89,7 @@ jobs:
           ./Tools/test-installer.ps1
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && github.event.before == 'a5ee77e5b3aaaf3dc95c8f0f3b02678c3798d243' && startsWith(github.event.head_commit.message, 'Retry v2.12.1 release'))
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: install
     runs-on: ubuntu-latest
     permissions:
@@ -109,14 +103,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
-          setup="dist/Skyward-Setup-$RELEASE_TAG.exe"
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          setup="dist/Skyward-Setup-$GITHUB_REF_NAME.exe"
           test -s "$setup"
-          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "凌空 SKYWARD II $RELEASE_TAG · Windows" \
-            --notes "新增标准手柄操作、F10 设置和中文字体支持。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$RELEASE_TAG.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "凌空 SKYWARD II $GITHUB_REF_NAME · Windows" \
+            --notes "重制 F-35 闪电 II 的机身和涂装，调整尾喷口与尾焰的位置，修复弹舱关闭时舱盖凸出机腹的问题。进入机库选择第 7 架 F-35，按 Enter 开始飞行。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
             "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip dist/Skyward-Steam-x64.zip
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > release.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" > release.json
           jq -e '.draft == false and (.assets | length == 4)' release.json
           for file in "$setup" dist/Skyward-Windows-*.zip dist/Skyward-Steam-x64.zip; do
             jq -e --arg name "$(basename "$file")" --arg sha "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \

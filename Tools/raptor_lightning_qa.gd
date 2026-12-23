@@ -62,6 +62,17 @@ func run():
   step(3)
   check(s.jet.visible and s.jet.get_node("Gear").visible,"hangar")
   await snap("hangar")
+  if selection==6:
+   var exhaust=s.jet.get_node("Burn").get_aabb().get_center()
+   check(exhaust.distance_to(Vector3(0,-.05,6.49))<.02,"nozzle alignment")
+   check(s.bay.closed_body.visible and not s.bay.open_body.is_visible_in_tree(),"flush belly")
+   s.bay.set_pose(.5,4)
+   check(not s.bay.closed_body.visible and s.bay.open_body.is_visible_in_tree(),"open bay")
+   s.bay.set_pose(0.,4)
+   s.az=s.HANGAR_AZIMUTH
+   s.elevation=s.HANGAR_ELEVATION
+   step(3)
+   await snap("default")
   for paint in 5:
    s.paint=paint
    s.set_finish()

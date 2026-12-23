@@ -57,6 +57,11 @@ def copy_acc(i,align_glow=False):
         elif plane_index==4:
             xyz[:,0]+=np.sign(xyz[:,0])*1.723-(xyz[:,0].min()+xyz[:,0].max())*.5
             xyz[:,1]+=-.105-(xyz[:,1].min()+xyz[:,1].max())*.5
+        elif plane_index==6:
+            # The rebuilt single exhaust sits between the stabilators.
+            xyz-=(xyz.min(0)+xyz.max(0))*.5
+            xyz[:,:2]*=1.18/np.ptp(xyz[:,0])
+            xyz+=np.array([0.,-.05,6.49])
         elif plane_index==7:
             center=(xyz.min(0)+xyz.max(0))*.5
             xyz+=np.array([np.sign(center[0])*1.38,-.063,8.90])-center
@@ -93,7 +98,7 @@ for mesh in gl['meshes']:
         continue
     for p in mesh['primitives']:
         p['indices'] = copy_acc(p['indices'])
-        p['attributes'] = {k:copy_acc(i,plane_index in (1,2,4,7) and mesh['name']=='Burn' and k=='POSITION')
+        p['attributes'] = {k:copy_acc(i,plane_index in (1,2,4,6,7) and mesh['name']=='Burn' and k=='POSITION')
                            for k,i in p['attributes'].items()}
 
 # The original single-engine rig has one fewer glow material.
@@ -115,7 +120,7 @@ for mat in sorted(bpy.data.materials,key=lambda m:m.name):
         if plane_index==3:
             pbr.update(baseColorFactor=[.39,.209,.053,.58],metallicFactor=.4,roughnessFactor=.137)
         elif plane_index==6:
-            pbr.update(baseColorFactor=[.081,.052,.116,.56],metallicFactor=.42,roughnessFactor=.12)
+            pbr.update(baseColorFactor=[.076,.061,.103,.44],metallicFactor=.42,roughnessFactor=.12)
         elif plane_index==7:
             pbr.update(baseColorFactor=[.034,.128,.19,.53],metallicFactor=.36,roughnessFactor=.105)
         desc.update(alphaMode='BLEND',doubleSided=False)

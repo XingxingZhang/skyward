@@ -128,7 +128,8 @@ func _ready():
   selected=preview_plane
   paint=0
   az=-2.14
-  elevation={0:.32,1:.39,2:.335,3:.445,4:.51,6:.412,7:.46}[selected]
+  elevation={0:.32,1:.39,2:.335,3:.445,4:.51,6:HANGAR_ELEVATION,7:.46}[selected]
+  if selected==6:az=HANGAR_AZIMUTH
   if selected==4:az=-2.03
  quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
  sound=opt.get_value("game","sound",true)
@@ -362,6 +363,7 @@ func set_finish():
   m.metallic=shine
   m.roughness=polish
   body.set_surface_override_material(i,m)
+ if bay:bay.sync_finish()
  for id in ["Swing0","Swing1"]:
   if not jet.has_node(id):continue
   var wing=jet.get_node(id)

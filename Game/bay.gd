@@ -14,6 +14,8 @@ var front=-2.12
 var back=2.12
 var half=1.13
 var doors=[]
+var closed_body
+var open_body
 var tokens=[]
 var amount=0.
 var preview=false
@@ -89,6 +91,14 @@ func build(jet,id,inventory):
  var root=P.node(jet)
  root.name="DisplayBay"
  var body=jet.get_node("Body")
+ # Keep the sculpted, textured F-35 underside intact while the doors are closed.
+ # The clipped hull shares the same paint overrides and only draws during opening.
+ if id==6:
+  closed_body=body
+  open_body=body.duplicate(0)
+  open_body.name="OpenBody"
+  root.add_child(open_body)
+  body=open_body
  trim_body(body,AABB(Vector3(-half,-1.6,front),Vector3(2*half,1.39,back-front)))
  var lining=P.mat("1b2735",.38,.56,.055)
  var frame=P.mat("485768",.44,.48,.08)
@@ -163,6 +173,8 @@ func build(jet,id,inventory):
 
 func bind_copy(copy):
  var root=copy.get_node("DisplayBay")
+ open_body=root.get_node_or_null("OpenBody")
+ if open_body:closed_body=copy.get_node("Body")
  doors=[root.get_node("DoorL"),root.get_node("DoorR")]
  for i in 4:tokens.append(root.get_node("Store"+str(i)))
 
@@ -170,12 +182,24 @@ func slot(i):
  return Vector3([-.26,.26,-.765,.765][i],-.57,slot_z)
 
 func repaint(id,paint):
- var base=Color(["86919d","727e90","8196a7","737b84","acb4bb","98a3af","535965","819ab0","cedde7"][id])
+ var base=Color(["86919d","727e90","8196a7","737b84","acb4bb","98a3af","494f59","819ab0","cedde7"][id])
  skin.albedo_color=base*[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
  skin.metallic=.58 if paint>=3 else .24
 
+func sync_finish():
+ if not open_body:return
+ for i in open_body.mesh.get_surface_count():
+  var material=open_body.mesh.surface_get_material(i)
+  for j in closed_body.mesh.get_surface_count():
+   if closed_body.mesh.surface_get_material(j)==material:
+    open_body.set_surface_override_material(i,closed_body.get_surface_override_material(j))
+    break
+
 func set_pose(value,ammo):
  amount=clampf(value,0.,1.)
+ if open_body:
+  closed_body.visible=amount==0.
+  open_body.get_parent().visible=amount>0.
  for i in doors.size():
   doors[i].rotation.z=(-1 if i==0 else 1)*amount*1.68
  for i in tokens.size():tokens[i].visible=amount>.001 and i<ammo
