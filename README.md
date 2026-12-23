@@ -1,10 +1,16 @@
-# 凌空 SKYWARD II · v2.12
+# 凌空 SKYWARD II · v2.12.1
 
 在碧海群岛和雪岭峡湾之间飞行。从跑道起飞，或直接进入空中，选择自由飞行、计时穿环或单人街机对战。游戏基于 Godot 4.6.1，支持离线游玩。
 
-[![下载 Windows 通用安装包 · v2.12](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Setup-v2.12.exe)
+[![下载 Windows 通用安装包 · v2.12.1](Previews/download.svg)](https://github.com/XingxingZhang/skyward/releases/download/v2.12.1/Skyward-Setup-v2.12.1.exe)
 
 [免安装版](#开始游戏)　·　[全部版本](https://github.com/XingxingZhang/skyward/releases)　·　[飞行指南](Windows/飞行指南.md)　·　[精彩瞬间](Previews/精彩瞬间.mp4)　·　[英雄归航](Previews/英雄归航.mp4)
+
+## v2.12.1 · 手柄操控与机库设置
+
+支持标准手柄选机、飞行、空战和回放。机库按 **F10** 调整帧率上限、音量、手柄死区和俯仰方向。普通 Windows 版沿用原存档。详见[手柄操作](Windows/飞行指南.md#手柄)。
+
+[Steam x64 离线测试包](https://github.com/XingxingZhang/skyward/releases/download/v2.12.1/Skyward-Steam-x64.zip) 使用独立本地存档，完整解压后运行 Skyward-II.exe。无需 Steam 客户端，尚未在 Steam 上架。[构建说明](Steam/README.md)
 
 ## v2.12 · 双地图升级与原视角回放
 
@@ -47,14 +53,14 @@ v2.10 用 Blender 重制了三款机型。进入机库，选择「原厂涂装�
 
 ## 开始游戏
 
-**推荐安装版**　双击 `Skyward-Setup-v2.12.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
+**推荐安装版**　双击 `Skyward-Setup-v2.12.1.exe`，按照中文向导安装。程序会根据系统选择 x64 或 ARM64 版本。完成后可从桌面或开始菜单启动，无需安装 Godot。更新时先退出游戏，再运行新版安装包。升级和卸载都会保留本机存档。
 
 **免安装版**　按电脑类型下载 ZIP，完整解压后运行 `Skyward-II.exe`。请将视频导出组件 `Skyward-Encoder.exe` 保留在同一目录。
 
 | 电脑类型 | 下载 |
 | --- | --- |
-| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Windows-x64.zip) |
-| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12/Skyward-Windows-ARM64.zip) |
+| Intel 或 AMD，64 位 Windows 10 / 11 | [x64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12.1/Skyward-Windows-x64.zip) |
+| 骁龙等 ARM 电脑，Windows 11 ARM64 | [ARM64 免安装版](https://github.com/XingxingZhang/skyward/releases/download/v2.12.1/Skyward-Windows-ARM64.zip) |
 
 需要支持 OpenGL 3.3 的显卡驱动。不支持 32 位 Windows。Windows 10 尚未实机验证。当前安装程序未签名，Windows 可能提示“未知发布者”。请从本仓库的 Releases 页面下载。
 
@@ -156,13 +162,13 @@ godot --path Game --script "$PWD/Tools/weilong_thumb.gd" -- --test --f14-preview
 
 构建脚本运行十组回归测试，再导出两种架构并生成安装包和 ZIP，输出在 `dist/`。仅需免安装版时加 `-PortableOnly`，可跳过 Inno Setup。安装编译器位于其他目录时可用 `-Compiler` 指定 `ISCC.exe`。
 
-推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、两个导出预设和本文下载链接，再推送对应的 `v主版本.次版本` 标签。测试通过后自动发布到 GitHub Releases。
+推送到 `main` 后，[GitHub Actions](https://github.com/XingxingZhang/skyward/actions/workflows/windows.yml) 会构建并检查安装、覆盖安装、启动、卸载和存档保留。发布新版时同步更新工程版本、三个导出预设和本文下载链接，再推送对应的版本标签（例如 v2.12.1）。测试通过后自动发布到 GitHub Releases。
 
 导出或解压后，在程序所在目录运行 `.\Skyward-II.exe -- --tour` 可依次演示机场、不同视角、天气、特技、精彩瞬间和英雄归航，不写入玩家进度，演示结束后自动关闭。
 
 ## 资源声明
 
-[Godot 许可](Windows/GODOT-LICENSE.txt) · [第三方声明](Windows/GODOT-COPYRIGHT.txt) · [配乐、语音和天空纹理来源](Windows/飞行指南.md#来源与许可)
+[Noto Sans SC 字体许可](Windows/OFL-NotoSansSC.txt) · [Godot 许可](Windows/GODOT-LICENSE.txt) · [第三方声明](Windows/GODOT-COPYRIGHT.txt) · [配乐、语音和天空纹理来源](Windows/飞行指南.md#来源与许可)
 
 Blender 棚灯环境使用 Greg Zaal 在 [Poly Haven](https://polyhaven.com/a/studio_small_01) 发布的 Studio Small 01（CC0）。
 

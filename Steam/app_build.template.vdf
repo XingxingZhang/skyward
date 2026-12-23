@@ -1,0 +1,56 @@
+"AppBuild"
+{
+    "AppID" "__APP_ID__"
+    "Desc" "Skyward II Windows x64"
+    "Preview" "1"
+    "ContentRoot" "..\content"
+    "BuildOutput" "..\output"
+    "Depots"
+    {
+        "__DEPOT_ID__"
+        {
+            "FileMapping"
+            {
+                "LocalPath" "Skyward-II.exe"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "Skyward-II.pck"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "Skyward-Encoder.exe"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "GODOT-COPYRIGHT.txt"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "GODOT-LICENSE.txt"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "OFL-NotoSansSC.txt"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath" "Guide.md"
+                "DepotPath" "."
+                "Recursive" "0"
+            }
+        }
+    }
+}

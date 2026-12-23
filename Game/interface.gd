@@ -26,6 +26,7 @@ var frames=0
 func _ready():
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  for f in [font,bold,heavy]:
+  f.fallbacks=[preload("res://pc/NotoSansSC.ttf")]
   f.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Segoe UI","Arial","Noto Sans CJK SC"])
  bold.font_weight=700
  heavy.font_names=PackedStringArray(["Arial Black","Arial","Microsoft YaHei UI"])
@@ -60,8 +61,10 @@ func panel(rect,color,outline=Color.TRANSPARENT,radius=9):
  draw_style_box(bars[id],rect)
 
 func button(id,label,rect,selected=false,primary=false,px=16):
- if not recorded_hud:taps[id]=rect
- var hovered=not recorded_hud and rect.has_point(get_local_mouse_position())
+ if not recorded_hud:
+  taps[id]=rect
+  label=sim.pc.display_text(id,label)
+ var hovered=not recorded_hud and not sim.pc.active and rect.has_point(get_local_mouse_position())
  panel(rect,(Color("ffd071") if hovered else amber) if primary else (Color("614827df") if selected else Color("263953e9") if hovered else dark),amber if selected or primary else line)
  txt(label,rect.get_center().x,rect.get_center().y+px*.35,px,ink if primary else amber if selected else white,.5,1,not primary)
 
@@ -73,7 +76,9 @@ func scrub(x):
 func click(pt):
  for k in taps:
   if taps[k].has_point(pt):
-   if k=="timeline":
+   if k.begins_with("pc_"):
+    sim.pc.adjust(k,-1 if pt.x<taps[k].get_center().x else 1)
+   elif k=="timeline":
     sim.reel.scrubbing=true
     scrub(pt.x)
    elif k=="clean":clean=not clean
@@ -86,6 +91,15 @@ func fade(top,bottom,c1,c2):
  draw_polygon(p,PackedColorArray([c1,c1,c2,c2]))
 
 func _draw():
+ draw_screen()
+ if not sim.ready_jet or export_camera:return
+ if sim.pc.save_error:txt("进度保存失败，请检查存储空间和文件权限",w*.5,h-9,16,Color("ff9c76"),.5,1)
+ if sim.pc.active and sim.pc.context_name() not in ["flight","reel","parade"]:
+  sim.pc.sync_focus()
+  if taps.has(sim.pc.focus):
+   draw_rect(taps[sim.pc.focus].grow(3.),mint,false,3.,true)
+
+func draw_screen():
  w=size.x
  h=size.y
  taps.clear()
@@ -138,7 +152,9 @@ func menu():
  txt("凌 空",l+82,70,30,white,0,1)
  txt("SKYWARD  /  II",l+175,67,19,white,0,2)
  button("honors","飞行荣誉   U",Rect2(right-692,35,137,44),sim.victory.wins>0)
- button("blur","动态模糊   "+("开" if sim.motion_blur else "关")+"   O",Rect2(right-543,90,157,39),sim.motion_blur,false,15)
+ button("settings","设置    F10",Rect2(right-692,89,137,40))
+ button("blur","动态模糊   "+("开" if sim.motion_blur else "关")+"   O",Rect2(right-543,89,150,40),sim.motion_blur,false,15)
+ button("exit","退出游戏",Rect2(right-137,89,137,40))
  button("quality","画质  "+sim.levels[sim.quality],Rect2(right-543,35,132,44))
  button("sound","音效  "+("开" if sim.sound else "关"),Rect2(right-400,35,111,44))
  button("help","操作指南",Rect2(right-278,35,130,44))
@@ -161,7 +177,7 @@ func menu():
  button("map",sim.maps[sim.region]+"   ›",Rect2(l+155,by,145,43),sim.region==1)
  button("style","飞行    "+sim.styles[sim.style]+"   ›",Rect2(l+311,by,148,43),sim.style!=0)
  button("departure","T    "+("跑道起飞" if sim.runway_start else "空中开局")+"    ⇄",Rect2(l+470,by,179,43),sim.runway_start)
- txt("拖动旋转  /  滚轮缩放",right-416,by+28,14,white,1,1)
+ txt("右摇杆旋转  /  扳机缩放" if sim.pc.active else "拖动旋转  /  滚轮缩放",right-416,by+28,14,white,1,1)
  button("spin","自动环绕",Rect2(right-397,by,121,43),sim.auto_spin)
  button("reset","复位  0",Rect2(right-265,by,121,43))
  button("clean","纯净预览  H",Rect2(right-133,by,133,43))
@@ -188,10 +204,11 @@ func runway_hud(s):
  var center=w*.5
  var y=h*.142
  var label="已离地   /   自动收起起落架" if airborne else "按住 ↓ 抬头起飞" if ready else "按住 W 加速滑跑"
- if not airborne and (s.braking if recorded_hud else Input.is_key_pressed(KEY_S)):
+ if not airborne and (s.braking if recorded_hud else sim.key(KEY_S)>0.):
   label="刹车中" if s.speed>0. else "已停稳   /   松开 S 并按 W"
   accent=amber
  if airborne and not s.jet.get_node("Gear").visible:label="起落架已收起   /   正在爬升"
+ if sim.pc.active and not airborne:label="下拉左摇杆起飞" if ready else "按住 RT 加速滑跑"
  panel(Rect2(center-248,y-30,496,81),Color("071729df"),Color("82bdd571"),10)
  txt(label,center,y,21,accent,.5,1)
  var progress=clampf(d.height/128.,0.,1.) if airborne else clampf(s.speed/sim.Departure.READY,0.,1.)
@@ -208,6 +225,7 @@ func runway_hud(s):
   panel(Rect2(x-62,h-121,124,37),dark,col if i==step else line,6)
   txt(("✓" if i<step else "0"+str(i+1))+"   "+steps[i],x,h-96,15,col,.5,1)
  var hint="松开 ↓ 保持平稳爬升     C 切换视角" if airborne else "W 加速      S 刹车      A / D 调整方向      ↓ 抬头      C 视角"
+ if sim.pc.active:hint="RT 加速    LT 刹车    左摇杆操纵    Y 切换视角"
  panel(Rect2(center-305,h-75,610,43),dark,line,7)
  txt(hint,center,h-47,17,white,.5,1)
  txt("推力  %d %%"%int(s.thrust*100),46,h-65,17,white,0.,1)
@@ -314,6 +332,9 @@ func flight(s=sim,cam=sim.camera):
  txt(sim.views[s.view]+"   /   %02d"%(s.view+1),w-46,h-45,18,white,1,1)
  var hint="W S  变速     A D  转向     ↓ ↑  抬头 / 低头     右键拖动  环顾     C  视角"
  if sim.mode!=1 and s.elapsed>8:hint="J  "+("练习水晶" if sim.mode==0 else "切换锁定")+"      K  发射      L  直射      G  脉冲机炮      "+("F  护盾" if sim.mode==2 else "Shift  极速")
+ if sim.pc.active:
+  hint="左摇杆  操纵     RT / LT  加减速     LB / RB  横滚     Y  视角"
+  if sim.mode==2 and s.elapsed>6.:hint="X  锁定     A  发射     B  护盾     按右摇杆  机炮"
  if not s.stunt and (not cockpit or s.elapsed<5. and sim.mode==0):
   var y=h-42 if not cockpit else 153
   panel(Rect2(c.x-316,y-24,632,35),Color("07152789"),Color.TRANSPARENT,7)
@@ -377,8 +398,51 @@ func arcade_ui(s,cam):
   txt("护盾生效" if a.shield>0 else "护盾冷却  %ds"%ceili(a.cooldown) if a.cooldown>0 else "F   护盾就绪",49,262 if s.bay and s.bay.amount>0. else 219,17,mint,0,1)
   if a.shield>0:draw_rect(Rect2(6,6,w-12,h-12),mint,false,8.)
 
+func pc_options():
+ var pc=sim.pc
+ var cx=w*.5
+ var x=cx-487.
+ var y=h*.5-318.
+ panel(Rect2(x,y,974,636),Color("091829fd"),line,17)
+ draw_rect(Rect2(x+40,y+38,6,29),amber)
+ txt("游戏设置",x+61,y+65,30,white,0,1)
+ txt("方向键调整   /   点击选项左侧减少，右侧增加",x+928,y+61,16,muted,1)
+ var cap=pc.CAPS[pc.cap]
+ var rows=[
+  ["pc_quality","画质",sim.levels[sim.quality]],
+  ["pc_full","显示模式","全屏" if sim.get_window().mode==Window.MODE_FULLSCREEN else "窗口"],
+  ["pc_fps","帧率上限",str(cap)+" FPS" if cap else "不限"],
+  ["pc_blur","动态模糊","开" if sim.motion_blur else "关"],
+  ["pc_volume","主音量",str(pc.volume*10)+" %"],
+  ["pc_dead","摇杆死区",str(pc.deadzone*5)+" %"],
+  ["pc_invert","俯仰反转","开" if pc.invert else "关"]]
+ for i in rows.size():
+  var row=rows[i]
+  var top=y+102+i*61
+  txt(row[1],x+46,top+30,18,white)
+  button(row[0],"‹     "+row[2]+"     ›",Rect2(x+193,top,240,46))
+ seg(Vector2(x+468,y+104),Vector2(x+468,y+508),line)
+ txt("手柄操作",x+508,y+132,22,amber,0,1)
+ var tips=[["方向键 / A / B","菜单选择 / 确认 / 返回"],["左 / 右摇杆","飞行 / 环顾"],["RT / LT","加速 / 减速或刹车"],["LB / RB","向左 / 向右横滚"],["按左 / 右摇杆","极速 / 连续机炮"],["X / A / B / Y","锁定 / 发射 / 护盾 / 视角"],["方向键 ↑ ↓ ← →","特技 / 特技 / 收翼 / 直射"],["菜单键 / 视图键","暂停 / 跳过归航"]]
+ for i in tips.size():
+  var top=y+180+i*45
+  txt(tips[i][0],x+508,top,15,mint,0,1)
+  txt(tips[i][1],x+928,top,16,white,1)
+ seg(Vector2(x+43,y+538),Vector2(x+931,y+538),line)
+ txt("调整后自动保存",x+45,y+591,16,muted)
+ button("dismiss","返回   "+("B" if pc.active else "Esc"),Rect2(x+644,y+557,286,54),false,true,19)
+
 func modal():
  taps.clear()
+ if sim.dialog in ["settings","confirm_exit"]:
+  draw_rect(Rect2(0,0,w,h),Color("02080fbb"))
+  if sim.dialog=="settings":pc_options()
+  else:
+   panel(Rect2(w*.5-250,h*.5-110,500,220),Color("091829fc"),line,16)
+   txt("退出游戏？",w*.5,h*.5-33,27,white,.5,1)
+   button("cancel_exit","取消",Rect2(w*.5-207,h*.5+15,198,54),false,true,18)
+   button("quit","保存并退出",Rect2(w*.5+9,h*.5+15,198,54),false,false,18)
+  return
  var s=sim
  var cx=w*.5
  var cy=h*.5
@@ -405,6 +469,7 @@ func modal():
  if s.mode==1:txt("%d / 12"%s.gate,cx+233,top+110,16,mint,1)
  var rows=[["resume","继续飞行"],["help","操作指南"],["start","重新飞行"],["back","返回机库"]] if s.dialog=="pause" else [["start","重新飞行"],["back","返回机库"]]
  if s.victory.active:rows=[["resume","继续归航"],["skip","跳过演出"],["start","再战一次"],["back","返回机库"]]
+ if s.dialog=="pause":button("settings","设置",Rect2(cx+110,top+25,123,44))
  if s.dialog=="end":
   var message="最佳用时    "+s.stamp(s.best) if s.mode==1 and s.best>0 else "本次飞行结束"
   if s.departing():message="沿中心线滑跑，提示变绿后按住 ↓ 起飞"
@@ -602,7 +667,7 @@ func full_replay():
  button("reel_pause","继续    Space" if r.paused else "暂停    Space",Rect2(cx-140,row,168,44),r.paused)
  button("reel_next","前进 5 秒    →",Rect2(cx+40,row,140,44))
  button("reel_speed",str(r.rate)+" ×",Rect2(cx+192,row,100,44),true)
- txt("C   跟拍   ·   H   隐藏控制栏" if r.original_view else "C   原视角   ·   H   隐藏界面",left,h-30,15,muted,0,1)
+ txt("Y  镜头    X  控制栏" if sim.pc.active else "C   跟拍   ·   H   隐藏控制栏" if r.original_view else "C   原视角   ·   H   隐藏界面",left,h-30,15,muted,0,1)
  if not r.original_view:txt("↑ ↓    切换倍速",right,h-30,15,muted,1,1)
 
 func highlights():
@@ -647,7 +712,7 @@ func highlights():
  button("reel_prev","‹   上一段",Rect2(cx-236,row_y-21,132,42))
  button("reel_pause","继续    Space" if r.paused else "暂停    Space",Rect2(cx-92,row_y-21,184,42),r.paused)
  button("reel_next","下一段   ›" if r.index<r.clips.size()-1 else "结束回放   ›",Rect2(cx+104,row_y-21,132,42))
- txt("H    隐藏界面",left,row_y+6,15,muted,0,1)
+ txt("X    隐藏界面" if sim.pc.active else "H    隐藏界面",left,row_y+6,15,muted,0,1)
  txt("自动剪辑    /    本局",right,row_y+6,15,muted,1,1)
  if r.paused:
   draw_circle(Vector2(cx,cy),44,Color("05162ccb"))

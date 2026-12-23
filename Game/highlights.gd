@@ -150,7 +150,7 @@ func readout():
   "camera":p.camera.global_transform,
   "fov":p.camera.fov,"near":p.camera.near,"view":p.view,"look":p.look,
   "sound":p.sound,"fold":p.fold,"roll":p.roll,"stunt":p.stunt,"rest":p.rest.duplicate(),
-  "notice_time":p.notice_time,"notice":p.notice,"braking":p.departing() and Input.is_key_pressed(KEY_S),
+  "notice_time":p.notice_time,"notice":p.notice,"braking":p.departing() and p.key(KEY_S)>0.,
   "departure":{"phase":d.phase,"height":d.height,"runway_left":d.runway_left},
   "bay":{"requested":p.bay.requested,"hold":p.bay.hold} if p.bay else null,
   "game":{"lock":a.lock,"heat":a.heat,"jam":a.jam,"warn":a.warn,

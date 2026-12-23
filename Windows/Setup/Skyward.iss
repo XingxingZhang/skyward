@@ -8,7 +8,7 @@ AppName={#NameOfGame}
 AppVersion={#Version}
 AppPublisher=XingxingZhang
 AppPublisherURL=https://github.com/XingxingZhang/skyward
-VersionInfoVersion={#Version}.0.0
+VersionInfoVersion={#FileVersion}
 DefaultDirName={localappdata}\Programs\Skyward II
 PrivilegesRequired=lowest
 MinVersion=10.0
@@ -46,6 +46,7 @@ Source: "..\..\dist\x64\Skyward-II.exe"; DestDir: "{app}"; Check: not IsArm64; F
 Source: "..\..\dist\ARM64\Skyward-II.exe"; DestDir: "{app}"; Check: IsArm64; Flags: ignoreversion
 Source: "..\GODOT-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\GODOT-COPYRIGHT.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\OFL-NotoSansSC.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\飞行指南.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

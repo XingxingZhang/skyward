@@ -104,10 +104,11 @@ var notice=""
 var notice_time=0.
 var mouse_last=Vector2.ZERO
 var opt=ConfigFile.new()
+var pc=preload("res://pc/controls.gd").new()
 
 
 func _ready():
- if not "--tour" in OS.get_cmdline_user_args() and not "--test" in OS.get_cmdline_user_args() and not "--shots" in OS.get_cmdline_user_args():opt.load("user://pilot.cfg")
+ pc.setup(self)
  runway_start=opt.get_value("game","runway_start",true)
  records=[opt.get_value("game","best",0.),opt.get_value("game","runway_best",0.)]
  best=records[int(runway_start)]
@@ -184,7 +185,7 @@ func save_options():
  opt.set_value("game","paint",paint)
  victory.store()
  opt.set_value("game","sound",sound)
- opt.save("user://pilot.cfg")
+ pc.save()
 
 static func initial_quality(settings:ConfigFile,adapter:String,ram:int)->int:
  if settings.has_section_key("game","quality"):
@@ -542,6 +543,12 @@ func action(key):
   movie.begin(key=="export_full")
   return
  match key:
+  "settings":dialog="settings"
+  "exit":dialog="confirm_exit"
+  "cancel_exit":dialog=""
+  "quit":
+   save_options()
+   get_tree().quit()
   "departure":
    runway_start=not runway_start
    best=records[int(runway_start)]
@@ -561,6 +568,7 @@ func action(key):
   "full":
    var win=get_window()
    win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+   save_options()
   "bay":
    if bay and state=="menu":
     if examining:bay.preview=not bay.preview
@@ -591,12 +599,14 @@ func action(key):
   "left":start_roll(1)
   "right":start_roll(-1)
   _:
+   if key.begins_with("pc_"):pc.adjust(key)
    if key.begins_with("pick"):choose(int(key.trim_prefix("pick")))
    if key.begins_with("mode"):mode=int(key.trim_prefix("mode"));update_pods()
  if not key in ["start","left","right","cobra","leaf"]:beep(600,.07)
 
 func _input(e):
  if not ready_jet:return
+ if pc.handle(e):return
  if movie.busy or movie.message!="":
   if e is InputEventKey and e.pressed and not e.echo:
    if e.keycode==KEY_ESCAPE:action("cancel_export" if movie.busy else "dismiss_export")
@@ -605,6 +615,16 @@ func _input(e):
   return
  if e is InputEventKey and e.pressed and not e.echo:
   var k=e.keycode
+  if dialog=="confirm_exit":
+   if k==KEY_ESCAPE:action("cancel_exit")
+   elif k==KEY_ENTER:action("quit")
+   return
+  if dialog=="settings":
+   if k in [KEY_ESCAPE,KEY_ENTER,KEY_F10]:action("dismiss")
+   elif k in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+    pc.active=true
+    pc.navigate({KEY_LEFT:Vector2.LEFT,KEY_RIGHT:Vector2.RIGHT,KEY_UP:Vector2.UP,KEY_DOWN:Vector2.DOWN}[k])
+   return
   if k==KEY_F11:action("full");return
   if k==KEY_M:action("sound");return
   if reel.active:
@@ -629,6 +649,7 @@ func _input(e):
     KEY_LEFT:choose(selected-1)
     KEY_RIGHT:choose(selected+1)
     KEY_ENTER,KEY_KP_ENTER:launch()
+    KEY_F10:action("settings")
     KEY_T:action("departure")
     KEY_I:action("bay")
     KEY_U:action("honors")
@@ -637,6 +658,7 @@ func _input(e):
     KEY_0:action("reset")
     KEY_ESCAPE:
      if examining:inspect_bay(false)
+     elif not ui.clean:action("exit")
      ui.clean=false
    return
   if victory.active:
@@ -670,6 +692,9 @@ func _input(e):
    drag=false
    stick=Vector2.ZERO
    return
+  if dialog=="settings" and e.button_index==MOUSE_BUTTON_RIGHT:
+   for id in ui.taps:
+    if id.begins_with("pc_") and ui.taps[id].has_point(e.position):pc.adjust(id,-1);return
   if e.button_index==MOUSE_BUTTON_LEFT and ui.click(e.position):return
   if dialog!="" or victory.summary or reel.active:return
   if state=="menu" and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -721,6 +746,10 @@ func _exit_tree():
  if is_instance_valid(cue):cue.stop()
 
 func _notification(what):
+ if ready_jet and what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  pc.clear_input()
+  pc.focus_lost=true
+ if ready_jet and what==NOTIFICATION_APPLICATION_FOCUS_IN:pc.focus_lost=false
  if movie and (movie.busy or movie.message!=""):return
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and ready_jet and reel.active:
   reel.scrubbing=false
@@ -728,7 +757,7 @@ func _notification(what):
   return
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state=="flying" and dialog=="" and ready_jet and not (OS.has_feature("editor") and "--test" in OS.get_cmdline_user_args()) and not "--shots" in OS.get_cmdline_user_args() and not "--tour" in OS.get_cmdline_user_args():action("pause")
 
-func key(k):return float(Input.is_key_pressed(k))
+func key(k):return maxf(float(Input.is_key_pressed(k)),pc.value(k))
 
 func start_roll(side):
  if departing() or stunt or roll:return
@@ -781,7 +810,7 @@ func update_flight(delta):
  var ag=agility[selected]
  if not departing() and not victory.active:elapsed+=dt
  notice_time-=dt
- if not drag:look=look.lerp(Vector2.ZERO,1.-exp(-5.*dt))
+ if not drag and (not pc.active or pc.device<0):look=look.lerp(Vector2.ZERO,1.-exp(-5.*dt))
  thrust=clampf(thrust+(key(KEY_W)-key(KEY_S))*dt*.38,0.,1.)
  boost=lerpf(boost,key(KEY_SHIFT) if not departing() else 0.,1.-exp(-4.5*dt))
  if departing() and key(KEY_SHIFT):thrust=move_toward(thrust,1.,dt*.78)
@@ -933,6 +962,7 @@ func _process(delta):
   ui.queue_redraw()
   return
  var dt=minf(.08,delta)
+ pc.look(dt)
  if reel.active:
   reel.update(dt)
  elif dialog=="":

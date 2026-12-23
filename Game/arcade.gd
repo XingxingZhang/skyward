@@ -270,9 +270,9 @@ func tick(dt):
  cooldown=maxf(0,cooldown-dt)
  shield=maxf(0,shield-dt)
  delay=maxf(0,delay-dt)
- if not Input.is_key_pressed(KEY_G) or jam:heat=maxf(0,heat-dt*.45)
+ if sim.key(KEY_G)==0. or jam:heat=maxf(0,heat-dt*.45)
  if heat<.15:jam=false
- if Input.is_key_pressed(KEY_G):key(KEY_G)
+ if sim.key(KEY_G)>0.:key(KEY_G)
  if refill>0.:
   refill-=dt
   if refill<=0:ammo=sim.crew.size();sim.update_pods();sim.show_note("练习弹已补满")
