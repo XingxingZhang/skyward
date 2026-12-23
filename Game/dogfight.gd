@@ -144,7 +144,6 @@ func fly(dt,steer,nose):
  if outcome!="":
   ending+=dt
   if burst.visible:burst.seek(ending,sim.camera)
-  if ending>.9:sim.finish(outcome)
   return
  var rudder=sim.key(KEY_E)-sim.key(KEY_Q)
  if absf(steer)<.1:held_side=0.
@@ -290,7 +289,8 @@ func shoot(source,gun):
  sim.game.shots.append(shot)
  sim.game.add_art(shot,side)
  if not hostile:sim.shot_audio(gun)
- elif gun and sim.sound and DisplayServer.get_name()!="headless":
+ else:sim.reel.record_shot(int(gun))
+ if hostile and gun and sim.sound and DisplayServer.get_name()!="headless":
   report.position=source.pos
   report.play()
 
@@ -321,6 +321,7 @@ func move_shots(dt):
   var closest=relative+travel*clampf(-relative.dot(travel)/maxf(.00001,travel.length_squared()),0.,1.)
   var hit=closest.length()<(13. if shot.gun else 24.)
   if hit:
+   sim.game.last_shot=shot.o.get_instance_id()
    target.hp=maxi(0,target.hp-(1 if shot.gun else 3))
    sim.show_note(("机体受损" if shot.hostile else "命中 "+sim.names[model])+(" · 机炮" if shot.gun else " · 导弹"),.68)
    sim.beep(154 if shot.hostile else 710,.09)
@@ -358,15 +359,29 @@ func tick(dt):
  if (incoming!=null or foe.lock_time>.34 and foe.cooldown<=0.) and alarm<=0.:
   alarm=.21 if incoming!=null else .52
   sim.beep(1130,.13,630)
- if clearance(foe)<3.:foe.hp=0
+ if clearance(foe)<3.:
+  foe.hp=0
+  sim.game.last_shot=0
+ sim.game.hp=player.hp
  if player.hp<=0 or foe.hp<=0:
   outcome="双方坠毁" if player.hp<=0 and foe.hp<=0 else "战败 · 机体损毁" if player.hp<=0 else "胜利 · "+sim.names[model]+" 坠毁"
   var dead=foe if foe.hp<=0 else player
-  if dead==foe:rival.hide()
+  if dead==foe:
+   rival.hide()
+   sim.game.count=1
+  sim.reel.record_burst(dead.pos,dead.basis(),1)
   burst.locate(dead.pos,dead.basis(),1)
   burst.seek(0.,sim.camera)
   if sim.sound and DisplayServer.get_name()!="headless":sim.game.boom.play()
-  result_detail="机炮发射 %d 发     剩余导弹 %d 枚"%[320-player.rounds,player.missiles]
+  result_detail="机炮发射 %d 发   ·   余弹 %d 枚"%[320-player.rounds,player.missiles]
+
+# A recording owns its readings even after the pilot starts another sortie.
+func readout():
+ var sparks={}
+ for fx in sim.game.effects:
+  sparks[fx.o.get_instance_id()]=Vector4(fx.o.position.x,fx.o.position.y,fx.o.position.z,fx.o.scale.x)
+ return {"player":player.readout(),"foe":foe.readout(),"incoming":incoming,
+  "sparks":sparks,"external":sim.jet.visible,"cockpit":sim.cockpit.visible,"pad":sim.pc.active}
 
 func chase_basis(dt):
  # Keep some horizon in a normal bank, but let the camera follow vertical loops.

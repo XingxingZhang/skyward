@@ -487,6 +487,7 @@ func modal():
   var message="最佳用时    "+s.stamp(s.best) if s.mode==1 and s.best>0 else "本次飞行结束"
   if s.mode==s.DOGFIGHT:message=s.dog.result_detail if s.dog.result_detail!="" else "注意高度 · 尝试提前拉起"
   if s.departing():message="沿中心线滑跑，提示变绿后按住 ↓ 起飞"
+  if s.mode==s.DOGFIGHT and not s.reel.clips.is_empty():txt(message,cx+232,top+110,14,mint,1)
   if s.reel.available():
    button("recording","观看完整录像    F",Rect2(cx-232,top+142,300,52),true)
    button("export_full","导出完整录像",Rect2(cx+80,top+142,152,52))
@@ -657,7 +658,9 @@ func full_replay():
   draw_rect(Rect2(left,31,5,25),amber)
   txt("完整录像",left+18,53,24,white,0,1)
   txt(sim.names[sim.selected],left+140,52,18,amber,0,1)
-  txt("%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20],cx,52,18,white,.5,1)
+  var summary="%s      /      击落  %d / 9      /      机体  %d %%"%[wave,frame.count,frame.hp*20]
+  if sim.mode==sim.DOGFIGHT:summary="狗斗    /    己方  %d %%     ·     %s  %d %%"%[frame.hp*20,sim.names[sim.dog.model],frame.hud.dog.foe.hp*20]
+  txt(summary,cx,52,18,white,.5,1)
   button("reel_exit","返回结算    Esc",Rect2(right-178,22,178,44))
  var y=h-87
  var track=Rect2(left,y-14,right-left,28)
@@ -670,7 +673,9 @@ func full_replay():
  draw_circle(Vector2(x,y),8,amber)
  draw_circle(Vector2(x,y),4,ink)
  txt(("定位中" if r.scrubbing else "已暂停" if r.paused else "播放中")+"    "+sim.stamp(r.phase)+"   /   "+sim.stamp(total),left,y-23,18,white,0,1)
- if not sim.reel.events.is_empty():txt("点击或拖动进度条    ·    绿色标记为击落时刻",right,y-23,15,muted,1)
+ if not r.events.is_empty():
+  var note="绿色标记为终局时刻" if sim.mode==sim.DOGFIGHT else "绿色标记为击落时刻"
+  txt("点击或拖动进度条    ·    "+note,right,y-23,15,muted,1)
  else:txt("点击或拖动进度条跳转",right,y-23,15,muted,1)
  if r.scrubbing or track.has_point(get_local_mouse_position()):
   var at=clampf(get_local_mouse_position().x,left,right)
@@ -704,7 +709,7 @@ func highlights():
  draw_circle(Vector2(left+5,bar*.5),5,Color("ff633c"))
  txt("精彩瞬间",left+24,bar*.5+8,22,white,0,1)
  txt("H I G H L I G H T S",left+139,bar*.5+6,14,amber,0,1)
- var duel=r.current.type=="impact" and r.current.model>=0
+ var duel=(sim.mode==sim.DOGFIGHT or r.current.type=="impact") and r.current.model>=0
  var title=sim.names[sim.selected]+"     VS     "+sim.names[r.current.model] if duel else "SKYWARD    //    "+sim.names[sim.selected]
  txt(title,cx,bar*.5+7,18,muted,.5,2)
  button("reel_exit","跳过回放   Enter",Rect2(right-190.,bar*.5-21.,190.,42.),false,false,16)
@@ -712,7 +717,7 @@ func highlights():
  var dx=left+(1.-smoothstep(.04,.45,r.phase))*-32.
  draw_rect(Rect2(dx,y-68,5,73),amber)
  txt("0%d   /   0%d"%( [r.index+1,r.clips.size()] ),dx+22,y-47,21,amber,0,2)
- txt("第 %d 波   ·   %s"%( [r.current.wave,r.shot_name] ),dx+149,y-48,16,white,0,1)
+ txt(("狗斗   1 V 1" if sim.mode==sim.DOGFIGHT else "第 %d 波"%r.current.wave)+"   ·   "+r.shot_name,dx+149,y-48,16,white,0,1)
  txt(r.label,dx+20,y+2,40,white,0,1)
  txt("暂停" if r.paused else "定格" if r.rate<.001 else "%.2f ×"%r.rate,right,y-32,32,amber,1,2 if r.rate>.001 and not r.paused else 1)
  txt("比赛时间    "+sim.stamp(r.timecode),right,y+4,17,white,1.,1)
@@ -734,9 +739,10 @@ func highlights():
 
 
 func dogfight_ui(s,cam):
- var d=s.dog
- var p=d.player
- var enemy=d.foe
+ var d=sim.dog
+ var p=s.dog.player
+ var enemy=s.dog.foe
+ var pad=s.dog.pad if recorded_hud else sim.pc.active
  var c=size*.5
  var danger=Color("ff7865")
  var dist=p.pos.distance_to(enemy.pos)
@@ -748,12 +754,14 @@ func dogfight_ui(s,cam):
  elif p.cooldown>0.:status="装填 %.1f s"%p.cooldown
  var accent=mint if locked else amber
  txt("1  V  1",w*.034+202,53,16,mint,0,2)
- txt("%03d°    /    "%s.heading(s.yaw)+s.views[s.view]+("    Y" if s.pc.active else "    V")+"        Esc   暂停",w-45,52,17,white,1,1)
+ var controls=("    Y" if pad else "    V")+"        Esc   暂停"
+ if recorded_hud:controls="    /    完整录像" if not export_camera else ""
+ txt("%03d°    /    "%sim.heading(s.yaw)+sim.views[s.view]+controls,w-45,52,17,white,1,1)
  panel(Rect2(c.x-154,24,308,46),dark,line)
- txt(s.names[d.model]+"     /     "+status,c.x,54,19,accent,.5,1)
+ txt(sim.names[d.model]+"     /     "+status,c.x,54,19,accent,.5,1)
  draw_rect(Rect2(c.x-142,66,284*p.lock_time/d.LOCK,3),mint)
  if enemy.hp>0:
-  marker(cam,p.pos,enemy.pos,mint if locked else danger,s.names[d.model]+"  "+str(enemy.hp)+"/5")
+  marker(cam,p.pos,enemy.pos,mint if locked else danger,sim.names[d.model]+"  "+str(enemy.hp)+"/5")
   if dist<1400. and not cam.is_position_behind(enemy.pos):
    var predict=cam.unproject_position(d.lead(p,enemy))
    draw_arc(predict,10,0.,TAU,32,amber,2.,true)
@@ -776,8 +784,8 @@ func dogfight_ui(s,cam):
  draw_rect(Rect2(116,203,112,9),line)
  draw_rect(Rect2(116,203,112*p.energy(),9),mint)
  var warning=""
- if d.incoming!=null:
-  var distance=d.incoming.distance_to(p.pos)
+ if s.dog.incoming!=null:
+  var distance=s.dog.incoming.distance_to(p.pos)
   var tip="立即规避" if not p.flares or p.flare_time>0. else "释放干扰弹" if distance<1550. else "准备规避"
   warning="导弹来袭    %d m     ·    "%int(distance)+tip
  elif enemy.lock_time>.34 and enemy.cooldown<=0.:warning="敌机正在锁定"
@@ -798,7 +806,7 @@ func dogfight_ui(s,cam):
  for r in [40,80]:draw_arc(center,r,0.,TAU,80,line,1.5,true)
  for axis in [Vector2.RIGHT,Vector2.DOWN]:seg(center-axis*80,center+axis*80,line)
  draw_colored_polygon(PackedVector2Array([center+Vector2.UP*10,center+Vector2(-6,6),center+Vector2(6,6)]),mint)
- for point in [enemy.pos,d.incoming]:
+ for point in [enemy.pos,s.dog.incoming]:
   if point==null:continue
   var local=Basis(Vector3.UP,p.yaw)*(point-p.pos)
   var dir=Vector2(local.x,local.z).normalized()
@@ -819,10 +827,11 @@ func dogfight_ui(s,cam):
   txt(p.MOVES[p.move]+"     %d %%"%int(p.progress*100),c.x,h-161,18,mint,.5,1)
   draw_rect(Rect2(c.x-135,h-149,270,4),line)
   draw_rect(Rect2(c.x-135,h-149,270*p.progress,4),mint)
+ if recorded_hud:return
  panel(Rect2(c.x-326,h-115,652,77),dark,line)
  var hint="1  急转      2  桶滚      3  英麦曼      4  破 S      5  剪刀机动"
  var guns="左键  机炮      右键  导弹      X  干扰弹      空格  跟踪      R  锁定"
- if s.pc.active:
+ if pad:
   hint="肩键  急转      方向键  ← 桶滚   ↑ 英麦曼   ↓ 破 S   → 剪刀"
   guns="按右摇杆  机炮      A  导弹      B  干扰弹      视图键  跟踪      X  锁定"
  txt(hint,c.x,h-85,16,muted,.5,1)

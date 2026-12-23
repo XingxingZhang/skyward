@@ -35,6 +35,7 @@ var shown={}
 var replay_fx=[]
 var original_shots={}
 var original_vapor
+var flare_pool=[]
 var end_hold=0.
 var candidates=[]
 var last_sample=-1.
@@ -123,6 +124,7 @@ func reset():
  replay_fx.clear()
  original_shots.clear()
  original_vapor=null
+ flare_pool.clear()
  parts.clear()
  shown={}
  hud={}
@@ -157,6 +159,7 @@ func readout():
    "incoming":a.incoming,"shield":a.shield,"cooldown":a.cooldown,"practice":false},
   "shadow":p.world.sun.shadow_enabled
  }
+ if p.mode==p.DOGFIGHT:state.dog=p.dog.readout()
  for field in CONTINUOUS:state[field]=p.get(field)
  return state
 
@@ -170,12 +173,16 @@ func snapshot():
    enemies[e.i]=e.o.global_transform
    types[e.i]=e.model
    recorded_types[e.model]=true
+ if p.mode==p.DOGFIGHT and p.dog.rival.visible:
+  enemies[0]=p.dog.rival.global_transform
+  types[0]=p.dog.model
+  recorded_types[p.dog.model]=true
  var trails={}
  var releases={}
  var visuals={}
  for s in a.shots:
   var v=s.visual
-  if s.age<=0 or not v.visible:continue
+  if s.age<=0 or (not v.visible and p.mode!=p.DOGFIGHT):continue
   var end=v.light.global_position if s.gun else v.global_position
   var from=v.beam.global_position*2.-end if s.gun else end+v.body.global_basis.z*4.2
   var id=s.o.get_instance_id()
@@ -183,7 +190,11 @@ func snapshot():
   visuals[id]={"age":s.age,"position":s.o.position,"gun":s.gun,"hostile":s.hostile,
    "slot":0 if s.gun or s.hostile else sim.crew.find(v.source_art),
    "offset":v.pulse_start if s.gun else v.socket,"wake":PackedVector3Array(v.wake)}
-  if not s.gun and not s.hostile:
+  if p.mode==p.DOGFIGHT:
+   visuals[id].origin=s.origin
+   visuals[id].dir=s.dir
+   if s.gun:trails[id]=[s.o.position-s.dir*23.,s.o.position,s.hostile,true]
+  if not s.gun and (not s.hostile or p.mode==p.DOGFIGHT):
    releases[id]=[v.body.global_transform,s.age,sim.crew.find(v.source_art)]
  var moving=[]
  for part in parts:moving.append(part.transform)
@@ -192,13 +203,22 @@ func snapshot():
   "gear":gear.transform if gear.visible else null,"burn":p.jet.get_node("Burn").visible,
   "hud":readout(),"visuals":visuals,"vapor":p.vapor.snapshot(),"mix":p.flight_mix(p.view==2),"lightning":p.world.lightning,"hp":5 if p.departing() else a.hp,
   "axis":Basis.from_euler(Vector3(p.pitch,-p.yaw,0)),
-  "wave":0 if p.departing() else a.wave,"count":a.count,"ammo":a.ammo,"boost":p.boost,
+  "wave":1 if p.mode==p.DOGFIGHT else 0 if p.departing() else a.wave,"count":a.count,"ammo":a.ammo,"boost":p.boost,
   "doors":p.bay.amount if p.bay else 0.,"releases":releases,"enemies":enemies,"types":types,"trails":trails,"shield":not p.departing() and a.shield>0.}
 
 func save_moment(frame,title,points,kind,enemy=-1):
  var record={"name":title,"pts":points,"type":kind,"at":frame.time,"wave":frame.wave,
   "foe":enemy,"impact":sim.game.last_burst,"frames":recent.duplicate(),
   "model":sim.game.last_model,"shot":sim.game.last_shot,"axis":sim.game.last_axis,"seq":frame.count}
+ if sim.mode==sim.DOGFIGHT:
+  record.model=sim.dog.model
+  record.foe=0
+  if kind=="impact":
+   var event=events.back()
+   record.impact=event.point
+   record.axis=event.axis
+   record.seq=event.seq
+   record["lost"]=frame.hud.dog.player.hp<=0
  candidates.append(record)
  if candidates.size()>LIMIT:
   var weakest=0
@@ -233,13 +253,16 @@ func archive(sample,force):
 
 func capture(force=false):
  var p=sim
- if active or p.mode!=2 or p.victory.active:return
+ if active or p.mode not in [2,p.DOGFIGHT] or p.victory.active:return
  if recording.is_empty():
   for child in p.jet.get_children():
    if child.name.begins_with("Swing") or child.name.begins_with("Charm"):parts.append(child)
  if not recording.is_empty():
   var prev=recording.back().hud
   force=force or p.view!=prev.view or p.departure.phase!=prev.departure.phase or p.game.lock!=prev.game.lock
+ if p.mode==p.DOGFIGHT:
+  capture_dogfight(force)
+  return
  if p.departing():
   if force or recording.is_empty() or record_time-duration()>=interval-.0001:
    archive(snapshot(),force)
@@ -259,10 +282,7 @@ func capture(force=false):
  last_sample=p.elapsed
  last_action=move_name
  last_shield=a.shield>0.
- recent.append(sample)
- while recent.size()>104 or recent.front().time<p.elapsed-2.15:recent.pop_front()
- for entry in candidates:
-  if sample.time-entry.at<.80 and sample.time>entry.frames.back().time:entry.frames.append(sample)
+ remember(sample)
  if hit:
   var rapid=p.elapsed-last_event<2.7 and last_wave==a.wave
   var title="终局一击" if a.count==9 else "连击时刻" if rapid else "首度交锋" if a.count==1 else "空中交锋"
@@ -286,6 +306,45 @@ func capture(force=false):
   if absf(p.bank)>.88 or agl<155. or p.boost>.83:
    save_moment(sample,"低空掠影" if agl<155. else "急速压弯" if absf(p.bank)>.88 else "极速飞越",75 if agl<155. else 63,"pass")
    last_turn=p.elapsed
+
+func remember(sample):
+ recent.append(sample)
+ while recent.size()>104 or recent.front().time<sample.time-2.15:recent.pop_front()
+ for entry in candidates:
+  if sample.time-entry.at<.80 and sample.time>entry.frames.back().time:entry.frames.append(sample)
+
+func capture_dogfight(force):
+ var d=sim.dog
+ var prev=recent.back().hud.dog if not recent.is_empty() else null
+ var hit=prev!=null and (d.player.hp!=prev.player.hp or d.foe.hp!=prev.foe.hp)
+ var decoy=prev!=null and d.player.flares<prev.player.flares
+ var launch=prev!=null and (d.player.missiles<prev.player.missiles or d.foe.missiles<prev.foe.missiles)
+ var cut_view=prev!=null and (prev.cockpit!=sim.cockpit.visible or prev.external!=sim.jet.visible)
+ force=force or hit or decoy or launch or cut_view
+ if not force and sim.elapsed-last_sample<SAMPLE-.0001:return
+ var frame=snapshot()
+ archive(frame,force)
+ remember(frame)
+ last_sample=sim.elapsed
+ var move_name=d.player.MOVES[d.player.move] if d.player.move and d.player.progress>=.5 else ""
+ var pass_by=prev!=null and d.player.pos.distance_to(d.foe.pos)<600. and (prev.foe.pos-prev.player.pos).dot(prev.player.forward())>0. and (d.foe.pos-d.player.pos).dot(d.player.forward())<=0.
+ if hit and d.outcome!="":
+  save_moment(frame,"终局一击" if d.player.hp>0 else "最后交锋",240,"impact")
+ elif hit and frame.time-last_event>.7:
+  save_moment(frame,"精准命中" if d.foe.hp<prev.foe.hp else "遭遇攻击",107,"exchange")
+  last_event=frame.time
+ elif decoy:
+  save_moment(frame,"释放干扰弹",98,"pass")
+ elif pass_by:
+  save_moment(frame,"迎面交错",117,"cross")
+ elif move_name!="" and move_name!=last_action:
+  save_moment(frame,move_name,101,"trick")
+ elif launch and d.player.missiles<prev.player.missiles:
+  save_moment(frame,"导弹出舱",85,"pass")
+ elif frame.time-last_turn>4. and d.player.load_g>7. and not d.player.move:
+  save_moment(frame,"大过载转弯",72,"pass")
+  last_turn=frame.time
+ last_action=move_name
 
 func select_clips():
  clips.clear()
@@ -395,6 +454,9 @@ func start(whole=false):
  sim.cockpit.hide()
  sim.vapor.hide()
  sim.game.hide()
+ if sim.mode==sim.DOGFIGHT:
+  sim.dog.hide()
+  sim.dog.report.stop()
  sim.victory.hide()
  sim.victory.music.stream_paused=true
  sim.victory.radio.stream_paused=true
@@ -474,6 +536,7 @@ func leave():
  sim.vapor.visible=backup.vapor
  sim.victory.visible=backup.victory
  sim.game.show()
+ if sim.mode==sim.DOGFIGHT:sim.dog.show()
  sim.dialog=backup.result
  sim.world.clock=backup.clock
  sim.world.lightning=backup.lightning
@@ -591,7 +654,24 @@ func restore_effects(a,b,u,sample):
    visual.wake=Array(info.wake)
   var next=b.visuals.get(id,info)
   var data={"age":lerpf(info.age,next.age,u),"o":{"position":info.position.lerp(next.position,u)}}
+  if info.has("origin"):
+   data.origin=info.origin
+   data.dir=info.dir.lerp(next.dir,u).normalized()
   visual.render_shot({"jet":lead,"pos":hud.pos,"camera":cam,"bay":sim.bay},data,0.)
+
+func restore_flares(b,u,sample):
+ var n=0
+ if sample.hud.has("dog"):
+  for id in sample.hud.dog.sparks:
+   var start=sample.hud.dog.sparks[id]
+   var v=start.lerp(b.hud.dog.sparks.get(id,start),u)
+   if n==flare_pool.size():flare_pool.append(P.sphere(stage,sim.game.gold,Vector3.ZERO,.63))
+   var ball=flare_pool[n]
+   ball.position=Vector3(v.x,v.y,v.z)
+   ball.scale=Vector3.ONE*v.w
+   ball.show()
+   n+=1
+ for i in range(n,flare_pool.size()):flare_pool[i].hide()
 
 func restore_view(a,b,u,sample):
  # Interpolate motion, keep discrete changes (view, lock, warnings) on their
@@ -631,6 +711,16 @@ func restore_view(a,b,u,sample):
  sim.world.sun.shadow_enabled=hud.shadow
  lead.visible=hud.view not in [2,3]
  sim.cockpit.visible=hud.view==2
+ if hud.has("dog"):
+  hud.dog=sample.hud.dog.duplicate()
+  lead.visible=hud.dog.external
+  sim.cockpit.visible=hud.dog.cockpit
+  for key in ["player","foe"]:
+   var jet=hud.dog[key].readout()
+   jet.pos=a.hud.dog[key].pos.lerp(b.hud.dog[key].pos,u)
+   jet.yaw=lerp_angle(a.hud.dog[key].yaw,b.hud.dog[key].yaw,u)
+   jet.pitch=lerpf(a.hud.dog[key].pitch,b.hud.dog[key].pitch,u)
+   hud.dog[key]=jet
  if sim.cockpit.visible:
   sim.cockpit.global_transform=lead.global_transform
   sim.cockpit.update(hud)
@@ -697,11 +787,12 @@ func show_frame():
  for pool in original_shots.values():
   for visual in pool:visual.hide()
  original_vapor.hide()
+ restore_flares(b,u,sample)
  if original_view:
   restore_view(a,b,u,sample)
  else:
   hud={}
-  lead.show()
+  lead.visible=not (current.get("lost",false) and phase>=PEAK)
   sim.cockpit.hide()
   sim.world.sun.shadow_enabled=false
   cam.near=.23
@@ -873,13 +964,22 @@ func camera_shot(axis,p):
  var eye
  var aim=p
  var tilt=0.
- var hit=current.type=="impact"
- if hit:
+ var hit=current.type in ["impact","exchange"]
+ if current.type=="cross":
+  # Keep a fixed side of the flight path while the fighters exchange places.
+  var opponent=actors[current.model]
+  var gap=opponent.position-p
+  var arm=clampf(gap.length()*1.12,88.,240.)
+  aim=p+gap.limit_length(145.)*.5
+  eye=aim+axis.x*side*arm+axis.y*arm*.43+axis.z*(48.-phase*13.)
+  cam.fov=52.
+  shot_name="交错慢放"
+ elif hit:
   # Keep the leading jet on one third and its opponent on the other.
   # The bisector keeps both in frame through the entire release and burst.
   var target=current.impact
   var foe=actors.get(current.model)
-  if phase<PEAK and foe and foe.visible and sample_wave_id()==current.wave:
+  if (phase<PEAK or current.type=="exchange" or current.get("lost",false)) and foe and foe.visible and sample_wave_id()==current.wave:
    target=foe.position
   elif phase<PEAK and current.has("entry"):
    target=p+current.entry
@@ -892,7 +992,7 @@ func camera_shot(axis,p):
   var k=smoothstep(.48,3.67,phase)
   var bay=current.get("bay_shot",false)
   var during=smoothstep(.87,2.51,phase)
-  var back=lerpf(46.,clampf(d*.34,100.,280.),k*k)
+  var back=lerpf(46.,clampf(d*.34,100.,125. if current.get("lost",false) else 280.),k*k)
   var slant=lerpf(-.26 if bay else .19,.135,during)
   var off=(lateral*(side*.77)+top*slant).normalized()
   var arm=back*lerpf(.76,.92,k)
@@ -908,8 +1008,8 @@ func camera_shot(axis,p):
   cam.fov=clampf(lens,33.,68.)+punch*2.1
   aim=eye+framing*back
   tilt=side*(lerpf(.092,-.087,k)+.013*punch*sin(phase*66.))
-  shot_name="双机同框" if phase<PEAK else "命中慢放"
-  if phase>3.72:
+  shot_name="双机同框" if phase<PEAK or current.type=="exchange" else "命中慢放"
+  if phase>3.72 and not current.get("lost",false):
    var exit_k=smoothstep(3.72,4.52,phase)
    var portrait=p+axis.z.rotated(Vector3.UP,side*.94)*44.+Vector3.UP*8.
    eye=eye.lerp(portrait,exit_k)

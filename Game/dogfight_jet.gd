@@ -31,6 +31,13 @@ func _init(start:Vector3,heading:float):
  previous=start
  yaw=heading
 
+func readout():
+ var copy=get_script().new(pos,yaw)
+ for field in ["speed","pitch","bank","load_g","move","progress","hp","missiles","rounds",
+   "flares","flare_time","cooldown","lock_time","armed","release"]:
+  copy.set(field,get(field))
+ return copy
+
 func basis():
  return Basis.from_euler(Vector3(pitch,-yaw,bank))
 

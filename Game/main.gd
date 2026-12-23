@@ -261,7 +261,7 @@ func tone(freq,duration,finish):
 
 func shot_audio(gun):
  var kind=int(gun)
- if mode==2:reel.record_shot(kind)
+ if mode in [2,DOGFIGHT]:reel.record_shot(kind)
  if sound and DisplayServer.get_name()!="headless":
   cue.stream=shot_sounds[kind]
   cue.play()
@@ -532,7 +532,10 @@ func set_view(i):
  if elapsed>.05:show_note(views[view],1.)
 
 func finish(msg):
- if mode==DOGFIGHT:dog.capture(false)
+ if mode==DOGFIGHT:
+  dog.capture(false)
+  reel.capture(true)
+  reel.select_clips()
  if mode==2 and not victory.active:
   victory.loss()
   if not departing():reel.capture(true)
@@ -709,7 +712,7 @@ func _input(e):
    KEY_N:action("leaf")
    KEY_J,KEY_K,KEY_L,KEY_F,KEY_G:
     if not departing() and mode!=1 and not stunt:game.key(k)
- if state=="flying" and mode==DOGFIGHT and dialog=="" and (e is InputEventMouseButton or e is InputEventMouseMotion):
+ if state=="flying" and mode==DOGFIGHT and dialog=="" and not reel.active and (e is InputEventMouseButton or e is InputEventMouseMotion):
   dog.handle_mouse(e)
   return
  if reel.active and e is InputEventMouseMotion:reel.reveal_controls()
@@ -834,7 +837,7 @@ func update_flight(delta):
  if reel.active:
   reel.update(delta)
   return
- if mode==2 and not victory.active:reel.record_time+=delta
+ if mode in [2,DOGFIGHT] and not victory.active:reel.record_time+=delta
  animate_stunt(delta)
  var dt=victory.advance(delta) if victory.active else delta*time_scale
  var ag=agility[selected]
@@ -966,7 +969,10 @@ func render_flight(delta,dt):
    beep(710+gate*28,.21)
    show_note("通过第 %d 环"%gate,1.)
    if gate==12:finish("穿环完成")
- elif mode==DOGFIGHT:dog.tick(dt)
+ elif mode==DOGFIGHT:
+  dog.tick(dt)
+  if dog.ending>.9:finish(dog.outcome)
+  else:reel.capture()
  else:
   game.tick(dt)
   if mode==2 and dialog=="" and not victory.active and not reel.active:
