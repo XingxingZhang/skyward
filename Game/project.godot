@@ -4,7 +4,7 @@ config_version=5
 config/name="凌空 SKYWARD II"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
-config/version="2.12.3"
+config/version="2.13.0"
 config/icon="res://skyward.png"
 [display]
 window/size/viewport_width=1440

@@ -108,7 +108,7 @@ jobs:
           test -s "$setup"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "凌空 SKYWARD II $GITHUB_REF_NAME · Windows" \
-            --notes "修复空中对战模式下从跑道起飞、结束辅助爬升时的短暂停顿。游戏会在开局时提前准备敌机和特效，第一波敌机仍在爬升结束后出现。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
+            --notes "新增一对一狗斗（实验模式），默认驾驶歼-20 迎战 F-35。双方可用机炮、导弹和干扰弹。按住空格跟踪敌机，按 1 至 5 执行辅助机动。胜负结算页按 H 重看精彩瞬间，按 F 观看完整录像。保留原有的空中对战模式。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
             "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip dist/Skyward-Steam-x64.zip
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" > release.json
           jq -e '.draft == false and (.assets | length == 4)' release.json
