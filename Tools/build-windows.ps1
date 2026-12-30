@@ -27,6 +27,7 @@ Invoke-GodotBuild 'import' @('--import')
 foreach ($suite in 'qa','scenery_qa','runway_qa','reel_qa','pov_qa','home_qa','bay_qa','duel_qa','dogfight_qa') {
     Invoke-GodotBuild $suite @('--script', "$PSScriptRoot/$suite.gd", '--', '--test')
 }
+Invoke-GodotBuild 'j16_ocean_qa' @('--script', "$PSScriptRoot/j16_ocean_qa.gd", '--', '--test', '--j16-ocean')
 Invoke-GodotBuild 'f18_qa' @('--script', "$PSScriptRoot/f18_qa.gd", '--', '--test', '--f18-preview')
 Invoke-GodotBuild 'f14_qa' @('--script', "$PSScriptRoot/f14_qa.gd", '--', '--test', '--f14-preview')
 Invoke-GodotBuild 'raptor_lightning_qa' @('--script', "$PSScriptRoot/raptor_lightning_qa.gd", '--', '--test', '--f35-preview')

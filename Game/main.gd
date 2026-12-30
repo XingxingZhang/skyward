@@ -32,7 +32,9 @@ const modes=["自由飞行","穿环挑战","空中对战","狗斗"]
 var dog=preload("res://dogfight.gd").new()
 const styles=["晴空","黄昏","夜航","雷雨"]
 const maps=["碧海群岛","雪岭峡湾"]
-const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵"]
+const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵","远海蓝"]
+const J16=2
+const OCEAN=5
 const levels=["流畅","均衡","精细","极致"]
 var world
 var camera
@@ -45,7 +47,13 @@ var preview_plane=-1
 var mode=0
 var style=0
 var region=0
-var paint=0
+var shared_paint=0
+var j16_ocean=false
+var paint:int:
+ get:return OCEAN if selected==J16 and j16_ocean else shared_paint
+ set(value):
+  if selected==J16:j16_ocean=value==OCEAN
+  if value!=OCEAN:shared_paint=value
 var quality=1
 var motion_blur=false
 var blur_pass
@@ -118,7 +126,11 @@ func _ready():
  add_child(victory)
  victory.init(self)
  selected=clampi(opt.get_value("game","plane",0),0,fleet_size()-1)
- paint=clampi(opt.get_value("game","paint",0),0,paint_count()-1)
+ shared_paint=clampi(opt.get_value("game","paint",0),0,shared_paint_count()-1)
+ j16_ocean=opt.get_value("game","j16_ocean",false)
+ if "--j16-ocean" in OS.get_cmdline_user_args():
+  selected=J16
+  paint=OCEAN
  if "--f22-preview" in OS.get_cmdline_user_args():preview_plane=3
  elif "--f35-preview" in OS.get_cmdline_user_args():preview_plane=6
  elif "--su57-preview" in OS.get_cmdline_user_args():preview_plane=7
@@ -189,7 +201,8 @@ func save_options():
  opt.set_value("game","quality",quality)
  opt.set_value("game","motion_blur",motion_blur)
  opt.set_value("game","plane",selected)
- opt.set_value("game","paint",paint)
+ opt.set_value("game","paint",shared_paint)
+ opt.set_value("game","j16_ocean",j16_ocean)
  victory.store()
  opt.set_value("game","sound",sound)
  pc.save()
@@ -268,7 +281,16 @@ func shot_audio(gun):
   cue.play()
 
 func fleet_size():return 9 if victory.unlocked(4) else 8
-func paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
+func shared_paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
+func paint_count():return shared_paint_count()+int(selected==J16)
+
+func cycle_paint():
+ # Keep old save IDs and award requirements. Ocean follows Factory only on J-16.
+ var choices=range(shared_paint_count())
+ if selected==J16:choices.insert(1,OCEAN)
+ paint=choices[(choices.find(paint)+1)%choices.size()]
+ set_finish()
+ save_options()
 
 func choose(i):
  if examining:inspect_bay(false)
@@ -346,7 +368,32 @@ func build_flame():
   P.cyl(root,glow,Vector3(0,0,.19),.38,.45,.29).rotation.x=PI/2
   P.cyl(root,flare,Vector3(0,0,2),.45,4,.01).rotation.x=PI/2
 
+func set_ocean_finish():
+ var body=jet.get_node("Body")
+ for i in body.mesh.get_surface_count():
+  body.set_surface_override_material(i,null)
+  var base=body.mesh.surface_get_material(i)
+  if not base:continue
+  var m
+  if base.albedo_texture:
+   var file=base.albedo_texture.resource_path.get_file()
+   var slot=["jet2_Paint2_0.png","jet2_Paint2_1.png","jet2_Paint2_2.png"].find(file)
+   if slot<0:continue
+   m=base.duplicate()
+   m.albedo_texture=load("res://art/j16_ocean_%d.png"%slot)
+   m.albedo_color=Color.WHITE
+   m.metallic=.22
+   m.roughness=.55
+  elif base.resource_name=="04 | 石墨灰":
+   m=base.duplicate()
+   m.albedo_color=Color("a3b1bd")
+  else:continue
+  body.set_surface_override_material(i,m)
+
 func set_finish():
+ if paint==OCEAN:
+  set_ocean_finish()
+  return
  if bay:bay.repaint(selected,paint)
  var tint=[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
  var shine=.71 if paint>=3 else .26
@@ -602,7 +649,7 @@ func action(key):
    else:az=HANGAR_AZIMUTH;elevation=HANGAR_ELEVATION;zoom=1.;auto_spin=false
   "blur":motion_blur=not motion_blur;save_options()
   "quality":quality=(quality+1)%levels.size();apply_quality();save_options()
-  "paint":paint=(paint+1)%paint_count();set_finish();save_options()
+  "paint":cycle_paint()
   "honors":dialog="honors"
   "skip":dialog="";victory.skip()
   "continue":reel.reset();victory.continue_free()
