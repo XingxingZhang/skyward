@@ -122,6 +122,7 @@ func _ready():
  if "--f22-preview" in OS.get_cmdline_user_args():preview_plane=3
  elif "--f35-preview" in OS.get_cmdline_user_args():preview_plane=6
  elif "--su57-preview" in OS.get_cmdline_user_args():preview_plane=7
+ elif "--f18-preview" in OS.get_cmdline_user_args():preview_plane=5
  elif "--f14-preview" in OS.get_cmdline_user_args():preview_plane=4
  elif "--j16-preview" in OS.get_cmdline_user_args():preview_plane=2
  elif "--j35a-preview" in OS.get_cmdline_user_args():preview_plane=1
@@ -130,7 +131,7 @@ func _ready():
   selected=preview_plane
   paint=0
   az=-2.14
-  elevation={0:.32,1:.39,2:.335,3:.445,4:.51,6:HANGAR_ELEVATION,7:.46}[selected]
+  elevation={0:.32,1:.39,2:.335,3:.445,4:.51,5:HANGAR_ELEVATION,6:HANGAR_ELEVATION,7:.46}[selected]
   if selected==6:az=HANGAR_AZIMUTH
   if selected==4:az=-2.03
  quality=initial_quality(opt,RenderingServer.get_video_adapter_name(),OS.get_memory_info().get("physical",0))
@@ -328,7 +329,7 @@ func build_flame():
  for side in ([-1,1] if selected!=6 else [0]):
   var x=0. if side==0 else side*(bounds.size.x*.5-.46)
   var root=P.node(g,Vector3(x,center.y,center.z))
-  if selected in [3,6,7]:
+  if selected in [3,5,6,7]:
    add_exhaust_light(root,selected==3,side*1.23)
    continue
   var glow=P.mat("ffba63",0,.34,3.)

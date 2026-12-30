@@ -3,6 +3,7 @@ blender -b Blender/J-20.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/J-35A/J-35A.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/J-16/J-16.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/F-14/F-14.blend --python-exit-code 1 -P Tools/bake_weilong.py
+blender -b Blender/F-18/F-18.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/F-22/F-22.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/F-35/F-35.blend --python-exit-code 1 -P Tools/bake_weilong.py
 blender -b Blender/Su-57/Su-57.blend --python-exit-code 1 -P Tools/bake_weilong.py
@@ -17,7 +18,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 airframe = Path(bpy.data.filepath).stem
-plane_index = {'J-20':0,'J-35A':1,'J-16':2,'F-22':3,'F-14':4,'F-35':6,'Su-57':7}[airframe]
+plane_index = {'J-20':0,'J-35A':1,'J-16':2,'F-22':3,'F-14':4,'F-18':5,'F-35':6,'Su-57':7}[airframe]
 TARGET = ROOT / f'Game/art/jet{plane_index}.glb'
 source = TARGET.read_bytes()
 length = struct.unpack_from('<I',source,12)[0]
@@ -57,6 +58,10 @@ def copy_acc(i,align_glow=False):
         elif plane_index==4:
             xyz[:,0]+=np.sign(xyz[:,0])*1.723-(xyz[:,0].min()+xyz[:,0].max())*.5
             xyz[:,1]+=-.105-(xyz[:,1].min()+xyz[:,1].max())*.5
+        elif plane_index==5:
+            # Place the two existing hot discs just inside the new exhaust liners.
+            center=(xyz.min(0)+xyz.max(0))*.5
+            xyz+=np.array([np.sign(center[0])*.63,-.102,8.263])-center
         elif plane_index==6:
             # The rebuilt single exhaust sits between the stabilators.
             xyz-=(xyz.min(0)+xyz.max(0))*.5
@@ -98,7 +103,7 @@ for mesh in gl['meshes']:
         continue
     for p in mesh['primitives']:
         p['indices'] = copy_acc(p['indices'])
-        p['attributes'] = {k:copy_acc(i,plane_index in (1,2,4,6,7) and mesh['name']=='Burn' and k=='POSITION')
+        p['attributes'] = {k:copy_acc(i,plane_index in (1,2,4,5,6,7) and mesh['name']=='Burn' and k=='POSITION')
                            for k,i in p['attributes'].items()}
 
 # The original single-engine rig has one fewer glow material.
@@ -119,6 +124,8 @@ for mat in sorted(bpy.data.materials,key=lambda m:m.name):
         pbr.update(baseColorFactor=[.029,.057,.089,.61],metallicFactor=.51,roughnessFactor=.12)
         if plane_index==3:
             pbr.update(baseColorFactor=[.39,.209,.053,.58],metallicFactor=.4,roughnessFactor=.137)
+        elif plane_index==5:
+            pbr.update(baseColorFactor=[.077,.067,.121,.46],metallicFactor=.39,roughnessFactor=.102)
         elif plane_index==6:
             pbr.update(baseColorFactor=[.076,.061,.103,.44],metallicFactor=.42,roughnessFactor=.12)
         elif plane_index==7:
@@ -141,7 +148,7 @@ for obj in scene.objects:
     for mod in obj.modifiers:
         if mod.type=='SUBSURF':
             mod.levels=2 if obj.name.startswith(('机身 ','肩部与进气口')) else 1
-            if plane_index in (2,3,4,6,7) and obj.name.startswith('肩部与进气口'):
+            if plane_index in (2,3,4,5,6,7) and obj.name.startswith('肩部与进气口'):
                 mod.levels=1
             # The F-14 fuselage cage already samples 28 segments per half section.
             if plane_index==4 and obj.name.startswith('机身 '):
@@ -155,7 +162,7 @@ for obj in scene.objects:
             ratio=.85
         elif obj.name.startswith(('尾部饰片','环形接缝','拉丝环带','暗色环带','内壁','内衬环','金属接缝','拉丝金属段')):
             ratio=.18
-        elif plane_index in (2,3,4,6,7) and obj.data.name.startswith('Sphere'):
+        elif plane_index in (2,3,4,5,6,7) and obj.data.name.startswith('Sphere'):
             ratio=.22
         # Keep the shared edge of the nose and paint intact in high-contrast liveries.
         if not (plane_index!=0 and obj.name.startswith('机身 ')):

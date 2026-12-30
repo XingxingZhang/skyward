@@ -11,6 +11,7 @@ func run():
  if "--j16-preview" in OS.get_cmdline_user_args():id=2
  if "--f14-preview" in OS.get_cmdline_user_args():id=4
  if "--f22-preview" in OS.get_cmdline_user_args():id=3
+ if "--f18-preview" in OS.get_cmdline_user_args():id=5
  if "--f35-preview" in OS.get_cmdline_user_args():id=6
  if "--su57-preview" in OS.get_cmdline_user_args():id=7
  var jet=load("res://art/jet%d.glb"%id).instantiate()
@@ -20,6 +21,7 @@ func run():
  cam.projection=Camera3D.PROJECTION_ORTHOGONAL
  cam.size=14.2 if id==4 else 13.1 if id==2 else 12.2
  if id==3:cam.size=11.2
+ if id==5:cam.size=11.9
  if id==6:cam.size=9.8
  v.add_child(cam)
  cam.position=Vector3(-30,20,-6)
