@@ -26,6 +26,7 @@ func inspect_finish(ocean):
   var original=base.albedo_texture.resource_path.get_file()
   check(original.begins_with("jet2_Paint2_"),"factory texture preserved")
   var expected=original.replace("jet2_Paint2_","j16_ocean_") if ocean else original
+  if not ocean and s.paint==0:expected=original.replace("jet2_Paint2_","factory_2_")
   check(actual.resource_path.get_file()==expected,"texture "+expected)
   seen+=1
  check(seen==3,"upper, lower and fin")

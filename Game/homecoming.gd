@@ -145,6 +145,7 @@ func begin(point):
  for j in (6 if unlocked(2) else 4):
   var id=posmod(sim.selected+[1,3,5,7,2,4][j],8)
   var o=escort_assets[id].instantiate()
+  sim.FactoryGray.apply(o,id)
   add_child(o)
   for item in o.get_children():
    if item.name.begins_with("Charm") or item.name=="Gear":item.hide()

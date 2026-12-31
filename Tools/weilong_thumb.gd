@@ -16,6 +16,7 @@ func run():
  if "--su57-preview" in OS.get_cmdline_user_args():id=7
  var jet=load("res://art/jet%d.glb"%id).instantiate()
  v.add_child(jet)
+ preload("res://factory_gray.gd").apply(jet,id)
  for o in jet.get_children():o.visible=o.name in ["Body","Swing0","Swing1"]
  var cam=Camera3D.new()
  cam.projection=Camera3D.PROJECTION_ORTHOGONAL

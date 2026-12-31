@@ -59,6 +59,7 @@ static func lineup(player,round_index):
 
 func make_rival(id):
  var jet=sim.victory.escort_assets[id].instantiate()
+ sim.FactoryGray.apply(jet,id)
  for part in jet.get_children():
   if part.name=="Gear" or part.name.begins_with("Charm"):part.hide()
  # Retain the original surface textures, camouflage, silhouettes and canopy.

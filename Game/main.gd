@@ -33,6 +33,7 @@ var dog=preload("res://dogfight.gd").new()
 const styles=["晴空","黄昏","夜航","雷雨"]
 const maps=["碧海群岛","雪岭峡湾"]
 const paints=["原厂涂装","极夜蓝","沙漠金","金色纪念","黑金幽灵","远海蓝"]
+const FactoryGray=preload("res://factory_gray.gd")
 const J16=2
 const OCEAN=5
 const levels=["流畅","均衡","精细","极致"]
@@ -416,6 +417,7 @@ func set_finish():
   m.metallic=shine
   m.roughness=polish
   body.set_surface_override_material(i,m)
+ if paint==0:FactoryGray.apply(jet,selected)
  if bay:bay.sync_finish()
  for id in ["Swing0","Swing1"]:
   if not jet.has_node(id):continue

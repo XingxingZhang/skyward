@@ -183,6 +183,7 @@ func slot(i):
 
 func repaint(id,paint):
  var base=Color(["86919d","727e90","8196a7","737b84","acb4bb","98a3af","494f59","819ab0","cedde7"][id])
+ if id==1 and paint==0:base=Color("adb6be")
  skin.albedo_color=base*[Color.WHITE,Color("6887a2"),Color("ffc993"),Color("ffc252"),Color("171e30")][paint]
  skin.metallic=.58 if paint>=3 else .24
 
