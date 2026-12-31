@@ -5,6 +5,11 @@ var sim
 var displays=[]
 var stick
 var throttle
+var trigger
+var release_button
+var hat_switch
+var thumb
+var index_finger
 var graphite=P.mat("20262b",.36,.52)
 var shell=P.mat("39434a",.39,.44)
 var alloy=P.mat("78838b",.67,.37)
@@ -93,18 +98,19 @@ func build(s):
  shell.albedo_color=[Color("394548"),Color("303e49"),Color("3d4549")][type]
  canopy(1.18+.022*type)
  # Recessed support behind the three displays.
- plate(self,Vector3(0,-.754,-1.103),2.19,.821,.18,.128,.016,rubber)
+ plate(self,Vector3(0,-.754,-1.19),2.19,.821,.18,.128,.016,rubber)
  P.box(self,rubber,Vector3(0,-1.11,-.23),Vector3(2.23,.13,1.97))
  P.box(self,graphite,Vector3(0,-.716,-1.201),Vector3(3.35,.637,.1))
  P.box(self,graphite,Vector3(0,-.93,-.844),Vector3(1.98,.355,.271))
  for i in 3:screen(i)
  combiner()
  for side in [-1,1]:
-  var base=P.node(self,Vector3(side*1.008,-.555,-.666))
+  var base=P.node(self,Vector3(side*.97,-.541,-.703))
   base.rotation.y=-side*.79
   base.rotate_object_local(Vector3.RIGHT,-.24)
   plate(base,Vector3.ZERO,.37,.577,.139,.047,.012,graphite)
   plate(base,Vector3(0,.268,.012),.402,.063,.165,.018,.005,rubber)
+  plate(self,Vector3(.953*side,-.383,-.946),.276,.156,.156,.04,.006,graphite)
   plate(base,Vector3(0,.047,.067),.32,.416,.038,.022,.006,shell)
   for row in 4:
    for col in 3:
@@ -127,20 +133,115 @@ func build(s):
    bar(pos+Vector3.UP*.009,Vector3(.087,.014,.027),cap)
    bar(pos+Vector3.UP*.017,Vector3(.043,.002,.007),ivory if j%3 else amber)
  flush(self)
- # Place controls below the line of sight. They appear when looking down.
- stick=P.node(self,Vector3(.183,-.984,-.437))
- P.cyl(stick,alloy,Vector3.UP*.116,.03,.26)
- P.cyl(stick,rubber,Vector3.UP*.296,.038,.154,.047)
- for j in 4:P.cyl(stick,graphite,Vector3.UP*(.242+j*.032),.044,.014)
- plate(stick,Vector3(0,.389,0),.133,.11,.096,.027,.009,graphite)
- P.sphere(stick,red,Vector3(.025,.41,.048),.017)
- P.sphere(stick,cap,Vector3(-.026,.377,.052),.02)
- throttle=P.node(self,Vector3(-.59,-.61,-.425))
- for j in 2:
-  P.rod(throttle,rubber,Vector3(-.11+.105*j,0,0),Vector3(-.012+.105*j,0,0),.046)
-  plate(throttle,Vector3(-.063+.105*j,.033,0),.09,.04,.091,.009,.004,shell)
+ build_controls()
  visibility_changed.connect(toggle_displays)
  toggle_displays()
+
+func build_controls():
+ # A short centre-right stick on a fixed gimbal, with a tapered boot.
+ var pivot=Vector3(.081,-.616,-.394)
+ P.cyl(self,rubber,pivot-Vector3.UP*.22,.143,.404,.104)
+ for j in 5:
+  P.cyl(self,graphite,pivot-Vector3.UP*(.098-j*.019),.102-j*.009,.021,.094-j*.009)
+ stick=P.node(self,pivot)
+ stick.name="ControlStick"
+ stick.scale=Vector3.ONE*.79
+ P.cyl(stick,alloy,Vector3.UP*.079,.023,.186)
+ P.cyl(stick,rubber,Vector3.UP*.222,.034,.17,.037)
+ P.cyl(stick,shell,Vector3.UP*.148,.059,.02,.055)
+ var head=P.node(stick,Vector3(0,.308,.007))
+ head.rotation.x=-.41
+ plate(stick,Vector3(0,.313,-.004),.103,.084,.077,.022,.006,rubber)
+ plate(head,Vector3(-.004,.021,.021),.126,.073,.054,.018,.006,graphite)
+ plate(head,Vector3(-.004,.021,.049),.113,.062,.012,.014,.003,cap)
+ # Recessed weapons release (right), target hat (left) and a hinged
+ # trigger ahead of the grip. Switch travel is in the head's local axes.
+ var key=Vector3(.027,.035,.056)
+ disc(key,.019,.007,rubber)
+ disc(key+Vector3.BACK*.005,.016,.008,alloy)
+ disc(key+Vector3.BACK*.009,.014,.004,rubber)
+ var hat=Vector3(-.031,.029,.057)
+ disc(hat,.022,.008,rubber)
+ disc(hat+Vector3.BACK*.006,.019,.007,shell)
+ for i in 4:
+  var a=i*PI*.5
+  var dir=Vector3(sin(a),cos(a),0)
+  bar(hat+dir*.023+Vector3.BACK*.004,Vector3(.002,.005,.002),ivory,-a)
+ for side in [-1,1]:screw(Vector3(side*.048-.004,.005,.056),.0037)
+ bar(Vector3(.001,.04,.056),Vector3(.004,.011,.002),amber)
+ flush(head)
+ release_button=P.node(head,key)
+ release_button.name="WeaponRelease"
+ disc(Vector3.BACK*.015,.0125,.015,red)
+ disc(Vector3.BACK*.023,.0108,.003,P.mat("fe4834",.1,.32,.43))
+ flush(release_button)
+ hat_switch=P.node(head,hat)
+ hat_switch.name="TargetHat"
+ for i in 4:
+  var a=i*PI*.5
+  var dir=Vector3(sin(a),cos(a),0)
+  bar(dir*.011+Vector3.BACK*.016,Vector3(.013,.015,.01),rubber,-a)
+  bar(dir*.014+Vector3.BACK*.022,Vector3(.007,.002,.002),alloy,-a)
+ disc(Vector3.BACK*.017,.008,.009,cap)
+ flush(hat_switch)
+ trigger=P.node(stick,Vector3(-.009,.315,-.046))
+ trigger.name="GunTrigger"
+ P.rod(stick,alloy,Vector3(-.042,.315,-.046),Vector3(.042,.315,-.046),.01)
+ plate(trigger,Vector3(0,-.029,-.014),.067,.068,.018,.008,.003,rubber).rotation.x=.28
+ plate(trigger,Vector3(0,-.036,-.021),.073,.04,.012,.005,.002,red).rotation.x=.28
+ plate(trigger,Vector3(-.032,-.035,-.015),.019,.047,.02,.005,.002,red).rotation.x=.28
+ for j in 4:
+  bar(Vector3(0,-.023-j*.009,-.025-j*.0025),Vector3(.061,.003,.005),graphite)
+ flush(trigger)
+ var gloves=preload("res://pilot_glove.gd").new()
+ var hand=gloves.build(stick)
+ thumb=hand.get_node("Thumb")
+ index_finger=hand.get_node("Index")
+ # Dual linked throttle handles travel along a sloping quadrant.
+ var tray=P.node(self,Vector3(-.379,-.564,-.45))
+ plate(tray,Vector3.ZERO,.264,.119,.393,.023,.01,graphite)
+ plate(tray,Vector3(0,-.219,0),.246,.339,.357,.018,.008,rubber)
+ for j in range(3):
+  bar(Vector3(-.126,-.09-.036*j,.04),Vector3(.011,.014,.182),cap)
+ for side in [-1,1]:
+  bar(Vector3(side*.04,.061,0),Vector3(.034,.008,.295),rubber)
+  for i in 12:
+   bar(Vector3(side*.102,.062,-.12+i*.022),Vector3(.012 if i%3 else .025,.003,.004),amber if i==1 else ivory)
+ flush(tray)
+ throttle=P.node(self)
+ throttle.name="Throttle"
+ throttle.scale=Vector3.ONE*.8
+ for side in [-1,1]:
+  var x=.049*side
+  plate(throttle,Vector3(x,-.112,.014),.023,.222,.038,.006,.002,alloy)
+  plate(throttle,Vector3(x,-.053,0),.066,.085,.054,.009,.004,cap)
+  var lever=plate(throttle,Vector3(x,0,0),.094,.091,.122,.02,.009,rubber)
+  lever.rotation.x=.2
+  plate(throttle,Vector3(x,.003,.054),.081,.067,.025,.014,.004,shell)
+  for j in 6:
+   bar(Vector3(x,.057-j*.0028,-.044+j*.014),Vector3(.068,.006,.008),cap)
+  bar(Vector3(x,.054,-.043),Vector3(.077,.005,.011),amber)
+  bar(Vector3(x,.006,.069),Vector3(.055,.035,.008),rubber)
+  for j in 3:
+   bar(Vector3(x,.016-j*.009,.075),Vector3(.038,.004,.006),alloy)
+  screw(Vector3(x+.032*side,-.021,.068),.004)
+ knob(Vector3(.103,.009,.028),.017)
+ flush(throttle)
+ gloves.build_left(throttle)
+ update_controls(0.,0.,0.)
+
+func pose_switches(p):
+ trigger.rotation.x=-.49*p.trigger_pull
+ release_button.position.z=.056-.011*p.missile_push
+ hat_switch.rotation.y=.35*p.hat_tilt
+ index_finger.set_blend_shape_value(0,p.trigger_pull)
+ thumb.set_blend_shape_value(0,p.thumb_reach)
+ thumb.set_blend_shape_value(1,p.hat_tilt)
+
+func update_controls(lateral,longitudinal,power):
+ stick.rotation=Vector3(-.018+.061*longitudinal,.26,-.135*lateral)
+ throttle.position=Vector3(-.379,-.399-.078*power,-.373-.106*power)
+ throttle.rotation.x=.16-.29*power
 
 func canopy(width):
  # A continuous laminated arch with two recessed seal strips.
@@ -171,8 +272,8 @@ func canopy(width):
  flush(self)
  for side in [-1,1]:
   var p=Vector3(1.006*side,.268,-.854)
-  P.rod(self,rubber,p,Vector3(side*.84,.19,-.32),.024)
-  P.rod(self,alloy,p+Vector3.UP*.006,Vector3(side*.84,.203,-.32),.008)
+  P.rod(self,rubber,p,Vector3(side*.79,.089,.195),.024)
+  P.rod(self,alloy,p+Vector3.UP*.006,Vector3(side*.79,.102,.195),.008)
   P.rod(self,shell,Vector3(width*side,-.34,-.81),Vector3(.925*side,-.291,-.74),.071)
 
 func combiner():
@@ -183,7 +284,7 @@ func combiner():
  glass.cull_mode=BaseMaterial3D.CULL_DISABLED
  var hud=P.node(self,Vector3(0,-.037,-1.034))
  hud.rotation.x=-.222
- var outline=[Vector2(-.314,-.189),Vector2(-.314,.137),Vector2(-.253,.202),Vector2(.253,.202),Vector2(.314,.137),Vector2(.314,-.189)]
+ var outline=[Vector2(-.347,-.189),Vector2(-.347,.137),Vector2(-.283,.202),Vector2(.283,.202),Vector2(.347,.137),Vector2(.347,-.189)]
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  for i in outline.size():
@@ -194,21 +295,22 @@ func combiner():
  st.generate_normals()
  P.mesh(hud,st.commit(),glass).cast_shadow=0
  for side in [-1,1]:
-  var leg=P.node(hud,Vector3(.317*side,-.147,0))
+  var leg=P.node(hud,Vector3(.347*side,-.147,0))
   plate(leg,Vector3.ZERO,.033,.159,.047,.009,.005,rubber)
   plate(leg,Vector3(0,.01,.019),.023,.121,.013,.008,.003,shell)
   for j in [-1,1]:screw(Vector3(0,.01+.041*j,.028),.005)
   flush(leg)
-  P.rod(self,graphite,Vector3(side*.353,-.29,-.885),Vector3(side*.318,-.143,-.994),.018)
- plate(self,Vector3(0,-.243,-1.02),.602,.046,.254,.02,.006,rubber)
- plate(self,Vector3(0,-.216,-.988),.334,.009,.144,.004,.003,alloy)
- plate(self,Vector3(0,-.21,-.988),.311,.006,.12,.003,.002,graphite)
+  P.rod(self,graphite,Vector3(side*.353,-.268,-.885),Vector3(side*.347,-.143,-.994),.018)
+ plate(self,Vector3(0,-.213,-1.02),.68,.038,.254,.02,.006,rubber)
+ plate(self,Vector3(0,-.19,-.988),.334,.009,.144,.004,.003,alloy)
+ plate(self,Vector3(0,-.184,-.988),.311,.006,.12,.003,.002,graphite)
 
 func screen(i):
  var side=i-1
- var unit=P.node(self,Vector3(side*.591,-.528,-.904 if side else -.978))
+ var unit=P.node(self,Vector3(side*.563,-.472,-.94 if side else -1.01))
  unit.rotation.y=-side*.253
  unit.rotate_object_local(Vector3.RIGHT,-.274)
+ unit.scale=Vector3(.95,.84,.94)
  # Recessed glass, inner mask, beveled surround and overhanging glare shield.
  plate(unit,Vector3(0,-.092,-.06),.613,.748,.168,.052,.011,graphite)
  plate(unit,Vector3.ZERO,.583,.454,.086,.029,.009,shell)
@@ -219,8 +321,8 @@ func screen(i):
  hood.rotation.x=.085
  plate(unit,Vector3(0,.244,.082),.601,.032,.035,.009,.004,graphite)
  if i==1:
-  plate(unit,Vector3(0,.237,.143),.483,.058,.031,.009,.003,rubber)
-  display(unit,3,Vector3(0,.237,.168),Vector2(.461,.044))
+  plate(unit,Vector3(0,.217,.216),.483,.058,.031,.009,.003,rubber)
+  display(unit,3,Vector3(0,.217,.24),Vector2(.461,.044))
  else:
   for j in 15:
    bar(Vector3((j-7)*.023,.25,.101),Vector3(.012,.018,.005),rubber)
@@ -276,7 +378,8 @@ func toggle_displays():
   dial.get_parent().render_target_update_mode=SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 
 func update(p=sim):
- stick.rotation.z=p.bank*.21
- stick.rotation.x=p.pitch*.29-.22
- throttle.position.z=-.36-p.thrust*.142
+ # Leave the camera at the pilot datum and move the panel forward in both views.
+ global_transform=p.jet.global_transform.translated_local(Vector3.FORWARD*.117)
+ update_controls(p.stick_x,p.stick_y,lerpf(p.thrust,1.,p.boost))
+ pose_switches(p)
  for d in displays:d.queue_redraw()

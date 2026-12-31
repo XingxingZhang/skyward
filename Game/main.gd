@@ -74,6 +74,18 @@ var zoom=1.
 var around=.62
 var look=Vector2.ZERO
 var stick=Vector2.ZERO
+var stick_x=0.
+var stick_y=0.
+# One scalar per moving control, sampled with the cockpit in every camera mode.
+var trigger_pull=0.
+var missile_push=0.
+var hat_tilt=0.
+var thumb_reach=0.
+var gun_at=-1.
+var burst_start=-1.
+var missile_at=-1.
+var release_start=0.
+var select_at=-1.
 var pos=Vector3(0,620,6660)
 var speed=360.
 var thrust=.56
@@ -275,12 +287,39 @@ func tone(freq,duration,finish):
  wave.data=samples
  return wave
 
-func shot_audio(gun):
+func select_target():
+ select_at=elapsed
+
+func player_shot(gun):
+ # Called only on successful release, including shots from an internal bay.
+ if gun:
+  if elapsed-gun_at>.17:burst_start=elapsed
+  gun_at=elapsed
+ else:
+  release_start=maxf(.27,thumb_reach)
+  missile_at=elapsed
+ update_switches()
+ if cockpit.visible:cockpit.pose_switches(self)
  var kind=int(gun)
  if mode in [2,DOGFIGHT]:reel.record_shot(kind)
  if sound and DisplayServer.get_name()!="headless":
   cue.stream=shot_sounds[kind]
   cue.play()
+
+func update_switches():
+ # Keep the trigger down between rounds of a burst. Leave enough time for
+ # a single tap to be visible even at low frame rates.
+ var age=elapsed-missile_at
+ trigger_pull=(.44+.56*smoothstep(0.,.042,elapsed-burst_start))*(1.-smoothstep(.146,.24,elapsed-gun_at))
+ missile_push=(.4+.6*smoothstep(0.,.048,age))*(1.-smoothstep(.155,.28,age))
+ var pending=dog.player.release>0. if mode==DOGFIGHT else game.pending!=null
+ var reach=0.
+ if pending:
+  var remaining=dog.player.release if mode==DOGFIGHT else (1.-bay.amount)*bay.OPEN_TIME
+  reach=.86*(1.-smoothstep(.05,.23,remaining))
+ thumb_reach=maxf(reach,lerpf(release_start,1.,smoothstep(0.,.047,age))*(1.-smoothstep(.17,.33,age)))
+ age=elapsed-select_at
+ hat_tilt=smoothstep(0.,.065,age)*(1.-smoothstep(.16,.28,age))*(1.-thumb_reach)
 
 func fleet_size():return 9 if victory.unlocked(4) else 8
 func shared_paint_count():return 5 if victory.unlocked(1) else 4 if victory.unlocked(0) else 3
@@ -512,6 +551,13 @@ func launch():
  drag=false
  look=Vector2.ZERO
  stick=Vector2.ZERO
+ stick_x=0.
+ stick_y=0.
+ gun_at=-1.
+ burst_start=-1.
+ missile_at=-1.
+ release_start=0.
+ select_at=-1.
  thrust=.56
  speed=360.
  pos=Vector3(0,1460 if mode==2 else 620,6660)
@@ -922,8 +968,10 @@ func update_flight(delta):
    ideal=175.
   else:
    nose=clampf(nose,-.26,.38)
+ # Keep the grip and glove in sync with the recorded control inputs on seek.
+ var deflection=Vector2(steering,nose)
  if mode==DOGFIGHT:
-  dog.fly(dt,steering,nose)
+  deflection=dog.fly(dt,steering,nose)
  elif departing():
   departure.move(dt,steering,nose,key(KEY_S)>0.)
  else:
@@ -932,6 +980,12 @@ func update_flight(delta):
   speed=lerpf(speed,wanted,1.-exp(-((2.5+3*slow)*(1.-.85*departure.transition))*dt))
   normal_motion(dt,ag,steering,nose)
  if victory.active:victory.level_out(dt)
+ if roll:deflection.x=-roll
+ if stunt:deflection.y=clampf(lift,-1.,1.)
+ var response=1.-exp(-14.*dt)
+ stick_x=lerpf(stick_x,deflection.x,response)
+ stick_y=lerpf(stick_y,deflection.y,response)
+ update_switches()
  render_flight(delta,dt)
 
 func normal_motion(dt,ag,steering,nose):
@@ -977,9 +1031,8 @@ func render_flight(delta,dt):
    camera.rotate_object_local(Vector3.RIGHT,-.038*ground)
   camera.near=.028
   if view==2:
-   cockpit.transform=jet.transform
    camera.rotate_object_local(Vector3.RIGHT,-.067)
-   camera.position+=jet.basis*Vector3(turn*.04,sin(elapsed*5)*.002,-boost*.026)
+   camera.position+=jet.basis*Vector3(turn*.032,sin(elapsed*5)*.002,-boost*.012)
    cockpit.update()
  else:
   camera.near=.16

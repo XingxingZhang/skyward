@@ -225,6 +225,7 @@ func move_objects():
 func key(k):
  if sim.state!="flying" or sim.mode==1 or sim.stunt or sim.dialog!="" or sim.reel.active or sim.victory.active or sim.departing():return
  if k==KEY_J:
+  sim.select_target()
   if practice and targets.is_empty():spawn()
   lock=lock+1 if lock<targets.size()-1 else -1
   if practice and lock<0:
@@ -266,7 +267,7 @@ func emit_item(gun,chosen):
  var o=P.node(self,sim.pos+offset)
  shots.append({"o":o,"target":chosen,"offset":offset,"age":0.,"gun":gun,"dir":-sim.jet.basis.z,"hostile":false})
  add_art(shots.back(),side)
- sim.shot_audio(gun)
+ sim.player_shot(gun)
 
 func add_art(s,side):
  var art=ShotVisual.new()

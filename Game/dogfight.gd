@@ -153,6 +153,7 @@ func handle_key(k):
  match k:
   KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:start_move(k-KEY_1+1)
   KEY_R,KEY_J,KEY_TAB:
+   sim.select_target()
    player.armed=not player.armed
    player.lock_time=0.
    sim.show_note("自动锁定开启" if player.armed else "已解除锁定",.8)
@@ -197,6 +198,14 @@ func fly(dt,steer,nose):
  mouse=mouse.lerp(Vector2.ZERO,1.-exp(-dt*3.8))
  ai.step(self,dt)
  sync_models()
+ # The autopilot's command replaces the manual axes during assisted moves.
+ match player.move:
+  1,5:return Vector2(-sin(player.bank),.35)
+  2:return Vector2(player.side,.65)
+  3,4:
+   if player.phase==1:return Vector2(0.,1.)
+   return Vector2(-player.side if player.move==4 else player.side,0.)
+ return axes.clamp(-Vector2.ONE,Vector2.ONE)
 
 func lead(shooter,target):
  var offset=target.pos-shooter.pos
@@ -276,7 +285,7 @@ func shoot(source,gun):
  var shot={"o":P.node(sim.game,origin),"origin":origin,"dir":dir,"gun":gun,"hostile":hostile,"guided":not gun,"age":0.,"speed":source.speed+(BULLET if gun else 185.)}
  sim.game.shots.append(shot)
  sim.game.add_art(shot,side)
- if not hostile:sim.shot_audio(gun)
+ if not hostile:sim.player_shot(gun)
  else:sim.reel.record_shot(int(gun))
  if hostile and gun and sim.sound and DisplayServer.get_name()!="headless":
   report.position=source.pos

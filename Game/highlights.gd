@@ -28,8 +28,9 @@ var full=false
 var original_view=false
 var hud={}
 var controls_time=0.
-const CONTINUOUS=["clock","speed","thrust","pitch","bank","yaw","lift","slow",
- "time_scale","leaf_roll","roll_angle","spin_time","stunt_t","boost"]
+const CONTINUOUS=["clock","speed","thrust","stick_x","stick_y","pitch","bank","yaw","lift","slow",
+ "time_scale","leaf_roll","roll_angle","spin_time","stunt_t","boost",
+ "trigger_pull","missile_push","hat_tilt","thumb_reach"]
 var speed_index=1
 var shown={}
 var replay_fx=[]
@@ -259,6 +260,7 @@ func capture(force=false):
    if child.name.begins_with("Swing") or child.name.begins_with("Charm"):parts.append(child)
  if not recording.is_empty():
   var prev=recording.back().hud
+  force=force or p.missile_push>prev.missile_push or p.trigger_pull>prev.trigger_pull
   force=force or p.view!=prev.view or p.departure.phase!=prev.departure.phase or p.game.lock!=prev.game.lock
  if p.mode==p.DOGFIGHT:
   capture_dogfight(force)
@@ -724,7 +726,6 @@ func restore_view(a,b,u,sample):
    jet.pitch=lerpf(a.hud.dog[key].pitch,b.hud.dog[key].pitch,u)
    hud.dog[key]=jet
  if sim.cockpit.visible:
-  sim.cockpit.global_transform=lead.global_transform
   sim.cockpit.update(hud)
  restore_effects(a,b,u,sample)
 
