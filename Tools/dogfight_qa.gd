@@ -134,7 +134,11 @@ func run():
  if graphics:check(s.ui.taps.has("mode3") and s.ui.taps.has("mode2"),"mode buttons")
  press(KEY_ENTER)
  check(not s.departing() and s.runway_start and d.model==6 and s.selected==0,"air start")
- step(224)
+ check(d.level==0 and d.foe.yaw!=PI,"beginner default")
+ step(10)
+ await snap("training")
+ d.player.yaw=.27
+ step(150)
  await snap("lock")
  check(d.player.lock_time>=d.LOCK,"acquired")
  press(KEY_K)
@@ -142,12 +146,26 @@ func run():
  step(25)
  check(d.player.missiles==4 and d.player.release==0.,"lost lock during release")
  s.launch()
- step(222)
+ d.player.yaw=.27
+ step(150)
  press(KEY_K)
  step(36)
  check(d.player.missiles==3 and s.game.shots.size()>0,"valid launch")
  await snap("launch")
- step(84)
+ # Observe an actual rear attack after an independently verified player launch.
+ d.level=1
+ d.ai=d.Pilot.new()
+ d.foe.pos=d.player.pos+Vector3(0,0,1040).rotated(Vector3.UP,-d.player.yaw)
+ d.foe.yaw=d.player.yaw
+ d.foe.pitch=0.
+ d.foe.bank=0.
+ d.foe.speed=d.player.speed
+ d.foe.rounds=0
+ for i in 330:
+  step(1)
+  if d.incoming!=null:break
+ print("Rear shot ",s.elapsed," ",d.threat.streak," ",d.foe.lock_time," ",d.foe.pos-d.player.pos)
+ step(4)
  check(d.incoming!=null,"enemy fires when facing player")
  var warning_at=s.reel.duration()
  press(KEY_X)
@@ -235,7 +253,7 @@ func run():
  s.launch()
  d.foe.pos=d.player.pos+Vector3(0,0,600)
  d.foe.yaw=0.
- step(108)
+ step(156)
  check(d.foe.rounds<320 and d.player.hp<5,"enemy cannon")
  step(180)
  check(s.dialog=="end" and d.player.hp==0,"loss")

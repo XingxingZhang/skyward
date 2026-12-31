@@ -177,8 +177,20 @@ func menu():
  button("map",sim.maps[sim.region]+"   ›",Rect2(l+155,by,145,43),sim.region==1)
  button("style","飞行    "+sim.styles[sim.style]+"   ›",Rect2(l+311,by,148,43),sim.style!=0)
  if sim.mode==sim.DOGFIGHT:
-  panel(Rect2(l+470,by,179,43),dark,line)
-  txt("空中开局   /   1 对 1",l+559,by+28,16,mint,.5,1)
+  var d=sim.dog
+  var x=right-618
+  panel(Rect2(x,by-76,618,64),Color("081629ec"),line,10)
+  txt("难度   "+("Y" if sim.pc.active else "T"),x+18,by-38,16,muted,0,1)
+  for i in 3:
+   button("rank"+str(i),d.LEVELS[i],Rect2(x+94+i*85,by-65,77,42),i==d.level)
+  seg(Vector2(x+356,by-61),Vector2(x+356,by-27),line)
+  txt(["侧后方起步   ·   全程引导","迎头交汇   ·   简要提示","随机方位   ·   独立操纵"][d.level],x+487,by-38,16,mint,.5,1)
+  if d.level==2:
+   panel(Rect2(l+470,by,179,43),dark,line)
+   txt("手动操纵",l+559,by+28,16,muted,.5,1)
+  else:
+   var strength=["强","轻"][d.level] if d.assist else "关"
+   button("assist",("转向辅助   " if sim.pc.active else "G   转向辅助   ")+strength,Rect2(l+470,by,179,43),d.assist)
  else:button("departure","T    "+("跑道起飞" if sim.runway_start else "空中开局")+"    ⇄",Rect2(l+470,by,179,43),sim.runway_start)
  txt("右摇杆旋转  /  扳机缩放" if sim.pc.active else "拖动旋转  /  滚轮缩放",right-416,by+28,14,white,1,1)
  button("spin","自动环绕",Rect2(right-397,by,121,43),sim.auto_spin)
@@ -200,7 +212,7 @@ func menu():
  var start="进入跑道     ››" if sim.runway_start else "开始飞行     ››"
  if sim.mode==sim.DOGFIGHT:
   start="开始狗斗     ››"
-  txt("实验模式     /     "+sim.names[id]+"   VS   "+("J-20" if id==6 else "F-35"),right,h-181,15,mint,1,1)
+  txt(sim.dog.LEVELS[sim.dog.level]+"    /    "+sim.names[id]+"   VS   "+("J-20" if id==6 else "F-35"),right,h-181,15,mint,1,1)
  elif sim.mode==2:txt("新手推荐     /     三波空中对战",right,h-181,15,mint,1,1)
  button("start",start,Rect2(right-350,h-115,350,71),false,true,26)
 
@@ -469,7 +481,9 @@ func modal():
  if helper:
   var list=[["机库切换起点 / 跑道刹车","T   /   S"],["变速 / 极速","W  S   /   Shift"],["左右转向 / 微调","A  D   /   Q  E"],["抬头 / 低头 / 回平","↓   ↑   /   空格"],["左右横滚（按住连续滚）","Z   X"],["眼镜蛇 / 落叶飘","B   N"],["切换视角 / 直接选择","C    /    1 – 6"],["环顾 / 操纵","右键拖动 / 左键拖动"],["机库弹舱 / F-14 机翼","I   /   V"],["练习水晶 / 对战锁定","J"],["发射 / 直射 / 脉冲机炮","K   L   G"],["对战护盾","F"],["重飞 / 暂停","R    /    Esc"],["音效 / 全屏","M    /    F11"]]
   if s.mode==s.DOGFIGHT:
-   list=[["操纵 / 左右转向","移动鼠标  /  A  D"],["抬头 / 低头 / 微调","↓   ↑   /   Q  E"],["油门 / 加力 / 减速板","W  S   /   Shift   /   Ctrl"],["机炮 / 导弹","左键 G   /   右键 K"],["切换自动锁定","R   /   J   /   Tab"],["干扰弹（导弹接近时释放）","X   /   F"],["跟踪敌机 / 回头","按住空格  /  B"],["环顾 / 缩放 / 视角","按住 C 移动鼠标 / 滚轮 / V"],["急转弯 / 桶滚","1   /   2"],["英麦曼 / 破 S / 剪刀机动","3   /   4   /   5"],["指定机动方向","按住 A 或 D 再按数字"],["中止机动","再次按数字或手动操纵"],["锁定条件","对准 0.85 秒 · 340–3200 米"],["暂停 / 重新飞行","Esc   /   暂停菜单"]]
+   list=[["操纵 / 左右转向","移动鼠标  /  A  D"],["抬头 / 低头 / 微调","↓   ↑   /   Q  E"],["油门 / 加力 / 减速板","W  S   /   Shift   /   Ctrl"],["机炮 / 导弹","左键 G   /   右键 K"],["切换自动锁定","R   /   J   /   Tab"],["干扰弹（导弹接近时释放）","X   /   F"],["跟踪敌机 / 回头","按住空格  /  B"],["环顾 / 缩放 / 视角","按住 C 移动鼠标 / 滚轮 / V"],["急转弯 / 桶滚","1   /   2"],["英麦曼 / 破 S / 剪刀机动","3   /   4   /   5"],["指定机动方向","按住 A 或 D 再按数字"],["中止机动","再次按数字或手动操纵"],["导弹锁定","侧后方对准 · 340–3200 米"],["暂停 / 重新飞行","Esc   /   暂停菜单"]]
+   if s.pc.active:
+    list=[["操纵 / 环顾","左摇杆 / 右摇杆"],["加速 / 减速","RT / LT"],["加力","按左摇杆"],["机炮 / 导弹","按右摇杆 / A"],["切换锁定 / 干扰弹","X / B"],["跟踪目标 / 视角","按住视图键 / Y"],["急转","LB / RB"],["桶滚 / 剪刀机动","方向键 ← / →"],["英麦曼 / 破 S","方向键 ↑ / ↓"],["中止机动","手动操纵或再按机动键"],["导弹锁定","侧后方对准 · 340–3200 米"],["机库切换难度","Y"],["机库转向辅助","方向键选择 / A 确认"],["暂停 / 重新飞行","菜单键 / 暂停菜单"]]
   for i in list.size():
    var y=top+104+i*35
    txt(list[i][0],cx-230,y,17,white)
@@ -747,24 +761,36 @@ func dogfight_ui(s,cam):
  var danger=Color("ff7865")
  var dist=p.pos.distance_to(enemy.pos)
  var locked=p.lock_time>=d.LOCK
- var status="已锁定" if locked else "锁定中" if p.lock_time else "超出射程" if dist>d.RANGE else "距离过近" if dist<340. else "机头对准目标"
+ var tail=s.dog.tail
+ var threatened=s.dog.threat.steady
+ var tone=[white,amber,amber,Color("63ffad"),Color("63ffad")][tail.stage]
+ var label="咬尾 · 可开火" if tail.stage==d.Pursuit.SHOT else d.Pursuit.LABELS[tail.stage]
+ if tail.lost>0. and not tail.steady:label="敌机脱离"
+ if threatened:
+  tone=danger
+  label="被咬尾"
+ var status="已锁定" if locked else "锁定中" if p.lock_time else "超出射程" if dist>d.RANGE else "距离过近" if dist<340. else "转至侧后方" if enemy.forward().dot((enemy.pos-p.pos).normalized())<=.18 else "机头对准目标"
  if not p.armed:status="自动锁定关"
  if not p.missiles:status="导弹用尽"
  if p.release>0.:status="发射中"
  elif p.cooldown>0.:status="装填 %.1f s"%p.cooldown
  var accent=mint if locked else amber
- txt("1  V  1",w*.034+202,53,16,mint,0,2)
- var controls=("    Y" if pad else "    V")+"        Esc   暂停"
+ txt(d.LEVELS[s.dog.level]+"   /   1 V 1",w*.034+203,53,16,mint,0,1)
+ var controls="    Y        菜单键   暂停" if pad else "    V        Esc   暂停"
  if recorded_hud:controls="    /    完整录像" if not export_camera else ""
  txt("%03d°    /    "%sim.heading(s.yaw)+sim.views[s.view]+controls,w-45,52,17,white,1,1)
- panel(Rect2(c.x-154,24,308,46),dark,line)
- txt(sim.names[d.model]+"     /     "+status,c.x,54,19,accent,.5,1)
- draw_rect(Rect2(c.x-142,66,284*p.lock_time/d.LOCK,3),mint)
+ panel(Rect2(c.x-240,22,480,52),dark,line)
+ seg(Vector2(c.x,32),Vector2(c.x,63),line)
+ var extra=" %.1f s"%tail.streak if tail.steady else ""
+ txt(label+extra,c.x-120,55,20,tone,.5,1)
+ txt("导弹   /   "+status,c.x+120,54,17,accent,.5,1)
+ draw_rect(Rect2(c.x-225,66,210*tail.progress,3),tone)
+ draw_rect(Rect2(c.x+15,66,210*p.lock_time/d.LOCK,3),mint)
  if enemy.hp>0:
-  marker(cam,p.pos,enemy.pos,mint if locked else danger,sim.names[d.model]+"  "+str(enemy.hp)+"/5")
-  if dist<1400. and not cam.is_position_behind(enemy.pos):
+  marker(cam,p.pos,enemy.pos,tone,sim.names[d.model]+"  "+str(enemy.hp)+"/5")
+  if p.rounds>0 and dist<1400. and not cam.is_position_behind(enemy.pos):
    var predict=cam.unproject_position(d.lead(p,enemy))
-   draw_arc(predict,10,0.,TAU,32,amber,2.,true)
+   draw_arc(predict,10,0.,TAU,32,amber,3. if tail.gun_ready else 2.,true)
    draw_circle(predict,2.,amber)
  # Project the bore onto the actual camera, including free look and the chase offset.
  var bore=p.pos+p.forward()*maxf(50.,dist)
@@ -786,21 +812,26 @@ func dogfight_ui(s,cam):
  var warning=""
  if s.dog.incoming!=null:
   var distance=s.dog.incoming.distance_to(p.pos)
-  var tip="立即规避" if not p.flares or p.flare_time>0. else "释放干扰弹" if distance<1550. else "准备规避"
-  warning="导弹来袭    %d m     ·    "%int(distance)+tip
+  warning="导弹来袭    %d m"%int(distance)
  elif enemy.lock_time>.34 and enemy.cooldown<=0.:warning="敌机正在锁定"
- elif enemy.forward().dot((p.pos-enemy.pos).normalized())>.86 and enemy.forward().dot(p.forward())>.58 and dist<1600.:warning="警告  ·  敌机咬尾"
+ elif threatened:warning="警告  ·  敌机咬尾"
  if warning!="":
   panel(Rect2(c.x-193,83,386,41),Color("ab2826eb") if sin(s.clock*18)>0 else Color("77171cea"))
   txt(warning,c.x,111,18,white,.5,1)
- if s.notice_time>0:txt(s.notice,c.x,156,19,amber,.5,1)
+ if s.notice_time>0 and s.dog.incoming==null:txt(s.notice,c.x,156,19,amber,.5,1)
  if d.clearance(p)<260.:txt("低空  ·  拉起",c.x,h*.28,24,danger,.5,1)
- if p.speed<130.:txt("失速风险  ·  加力",c.x,h*.33,22,danger,.5,1)
+ elif p.speed<130.:txt("失速风险  ·  加力",c.x,h*.33,22,danger,.5,1)
  for side in [-1,1]:
   var x=c.x+side*w*.39
   panel(Rect2(x-61,c.y-28,122,62),dark,line)
   txt("%d"%int(p.speed*3.6 if side<0 else p.pos.y),x,c.y+1,25,white,.5,1)
   txt("KM/H" if side<0 else "ALT  M",x,c.y+22,13,mint,.5,1)
+ var lesson=s.dog.hint if recorded_hud else d.coach.hint
+ if lesson!="" and (s.notice_time<=0. or s.dog.incoming!=null) and enemy.hp>0 and p.hp>0:
+  var y=h-88 if s.view!=2 else 167. if warning!="" else 111.
+  panel(Rect2(c.x-218,y-26,436,52),Color("061429ed"),line)
+  draw_rect(Rect2(c.x-206,y-10,4,20),tone)
+  txt(lesson,c.x,y+7,19,white,.5,1)
  var center=Vector2(132,h-150)
  draw_circle(center,82,Color("061725cd"))
  for r in [40,80]:draw_arc(center,r,0.,TAU,80,line,1.5,true)
@@ -817,6 +848,9 @@ func dogfight_ui(s,cam):
   else:
    draw_circle(spot,5,amber)
    draw_arc(spot,9,0.,TAU,24,amber,2.)
+ if s.dog.level<2:
+  var rate=tail.closing
+  txt(("接近" if rate>0 else "远离")+"  %d m/s"%int(absf(rate)),center.x,h-247,15,amber if rate>85 and dist<750 else white,.5,1)
  txt("%d m   /   ΔH %+d"%[int(dist),int(enemy.pos.y-p.pos.y)],center.x,h-40,15,white,.5,1)
  panel(Rect2(w-243,h-144,199,100),dark,line)
  txt("过载       %.1f G"%p.load_g,w-222,h-111,17,amber if p.load_g>7. else white,0,1)
@@ -827,12 +861,3 @@ func dogfight_ui(s,cam):
   txt(p.MOVES[p.move]+"     %d %%"%int(p.progress*100),c.x,h-161,18,mint,.5,1)
   draw_rect(Rect2(c.x-135,h-149,270,4),line)
   draw_rect(Rect2(c.x-135,h-149,270*p.progress,4),mint)
- if recorded_hud:return
- panel(Rect2(c.x-326,h-115,652,77),dark,line)
- var hint="1  急转      2  桶滚      3  英麦曼      4  破 S      5  剪刀机动"
- var guns="左键  机炮      右键  导弹      X  干扰弹      空格  跟踪      R  锁定"
- if pad:
-  hint="肩键  急转      方向键  ← 桶滚   ↑ 英麦曼   ↓ 破 S   → 剪刀"
-  guns="按右摇杆  机炮      A  导弹      B  干扰弹      视图键  跟踪      X  锁定"
- txt(hint,c.x,h-85,16,muted,.5,1)
- txt(guns,c.x,h-55,17,white,.5,1)

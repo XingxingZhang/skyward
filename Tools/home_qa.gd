@@ -140,6 +140,9 @@ func test():
  if path!="":
   check(s.opt.save(temp)==OK,"write test profile")
   var shadow=load("res://Main.tscn").instantiate()
+  # This off-tree profile check never runs Main._ready() to parent its helpers.
+  shadow.add_child(shadow.movie)
+  shadow.add_child(shadow.dog)
   check(shadow.opt.load(temp)==OK,"reload file")
   var honors=load("res://homecoming.gd").new()
   shadow.add_child(honors)

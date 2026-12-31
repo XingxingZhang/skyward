@@ -239,7 +239,7 @@ func press(b):
    JOY_BUTTON_LEFT_SHOULDER:sim.choose(sim.selected-1)
    JOY_BUTTON_RIGHT_SHOULDER:sim.choose(sim.selected+1)
    JOY_BUTTON_X:sim.action("paint")
-   JOY_BUTTON_Y:sim.action("departure")
+   JOY_BUTTON_Y:sim.action("difficulty" if sim.mode==sim.DOGFIGHT else "departure")
  elif now=="pause" and b==JOY_BUTTON_START:sim.action("resume")
  elif now in ["summary","end"]:
   if b==JOY_BUTTON_X and sim.reel.available():sim.action("recording")

@@ -1,10 +1,21 @@
 extends Node3D
 const Jet=preload("res://dogfight_jet.gd")
 const P=preload("res://parts.gd")
-const LOCK=.85
+const LOCK=preload("res://pursuit.gd").LOCK
 const BULLET=1160.
 const RANGE=3200.
-const CONE=.90
+const CONE=.971
+const LEVELS=["新手","中级","高手"]
+const Pursuit=preload("res://pursuit.gd")
+const Coach=preload("res://dogfight_coach.gd")
+const Pilot=preload("res://dogfight_ai.gd")
+var level=0
+var assist=true
+var tail
+var threat
+var coach
+var ai
+var gun_time=0.
 var sim
 var player
 var foe
@@ -12,7 +23,6 @@ var rival
 var model=6
 var tactic=""
 var evasion=0.
-var response=0.
 var gun_burst=0.
 var incoming=null
 var alarm=0.
@@ -31,10 +41,19 @@ var result_detail=""
 
 func setup(p):
  sim=p
+ load_preferences(p.opt)
  report=AudioStreamPlayer3D.new()
  report.stream=p.shot_sounds[1]
  report.unit_size=230.
  add_child(report)
+
+func load_preferences(options):
+ level=clampi(options.get_value("dogfight","level",0),0,2)
+ assist=options.get_value("dogfight","assist",true)
+
+func save_preferences(options):
+ options.set_value("dogfight","level",level)
+ options.set_value("dogfight","assist",assist)
 
 func start():
  clear()
@@ -44,10 +63,15 @@ func start():
  player=Jet.new(Vector3(0,3100,5350),0.)
  player.missiles=sim.crew.size()
  foe=Jet.new(player.pos+Vector3(115,42,-4250),PI)
+ tail=Pursuit.new()
+ threat=Pursuit.new()
+ coach=Coach.new()
+ ai=Pilot.new()
+ ai.spawn(level,foe,player.pos)
+ gun_time=0.
  if not burst:burst=sim.game.Burst.new().make(self,sim.vapor.smoke_tex)
  tactic="迎头接敌"
  evasion=0.
- response=0.
  gun_burst=0.
  alarm=0.
  held_side=0.
@@ -92,7 +116,9 @@ func sync_models():
  sim.turn=player.turn
  sim.game.hp=player.hp
  sim.game.ammo=player.missiles
- rival.transform=Transform3D(foe.basis(),foe.pos)
+ # Preserve a readable silhouette without changing either collision sweep.
+ var size_factor=1.+.90*smoothstep(95.,530.,foe.pos.distance_to(player.pos))
+ rival.transform=Transform3D(foe.basis().scaled(Vector3.ONE*size_factor),foe.pos)
 
 func start_move(id,direction=0.):
  if player.move:
@@ -105,7 +131,7 @@ func start_move(id,direction=0.):
   direction=held_side if held_side else (1. if (foe.pos-player.pos).dot(player.basis().x)>=0 else -1.)
  var message=player.begin(id,direction,clearance(player))
  mouse=Vector2.ZERO
- if message!="":sim.show_note(message)
+ if message!="":sim.show_note(message.replace("Shift","左摇杆") if sim.pc.active else message)
  else:sim.beep(490,.1,840)
 
 func handle_key(k):
@@ -144,7 +170,7 @@ func fly(dt,steer,nose):
  if outcome!="":
   ending+=dt
   if burst.visible:burst.seek(ending,sim.camera)
-  return
+  return Vector2.ZERO
  var rudder=sim.key(KEY_E)-sim.key(KEY_Q)
  if absf(steer)<.1:held_side=0.
  if player.move and (absf(nose)+absf(rudder)>.12 or absf(steer)>.15 and signf(steer)!=held_side or mouse.length()>.22):
@@ -152,9 +178,10 @@ func fly(dt,steer,nose):
   sim.show_note("手动接管",.6)
  if player.move and (player.speed<Jet.STALL or player.pitch<-.16 and clearance(player)<260.):
   sim.show_note("机动中止 · 检查速度和高度")
- player.step(dt,clampf(steer+mouse.x,-1.,1.),clampf(nose+mouse.y,-1.,1.),rudder,sim.thrust+sim.boost*(1.42-sim.thrust),sim.key(KEY_CTRL)>0.,clearance(player))
+ var axes=coach.assist(self,dt,Vector2(steer,nose)+mouse)
+ player.step(dt,clampf(axes.x,-1.,1.),clampf(axes.y,-1.,1.),rudder,sim.thrust+sim.boost*(1.42-sim.thrust),sim.key(KEY_CTRL)>0.,clearance(player))
  mouse=mouse.lerp(Vector2.ZERO,1.-exp(-dt*3.8))
- pilot(dt)
+ ai.step(self,dt)
  sync_models()
 
 func lead(shooter,target):
@@ -165,81 +192,24 @@ func lead(shooter,target):
  var dot=offset.dot(v)
  return target.pos+v*((dot+sqrt(dot*dot+a*offset.length_squared()))/a)
 
-func pilot(dt):
- var delta=player.pos-foe.pos
- var distance=delta.length()
- var aspect=foe.forward().dot(delta.normalized())
- var pursued=player.forward().dot(-delta.normalized())>.84 and aspect<-.25
- var desired=lead(foe,player)-foe.pos
- var throttle=.68
- var brake=false
- var danger=false
- for shot in sim.game.shots:
-  if not shot.hostile and not shot.gun and shot.guided and shot.o.position.distance_to(foe.pos)<1450.:
-   danger=true
- if danger:
-  response+=dt
-  var reaction=1.48 if sim.elapsed<9. else .79
-  if response>reaction and foe.flares and foe.flare_time<=0.:flare(foe)
- else:response=0.
- evasion=maxf(0.,evasion-dt)
- if (danger or pursued and distance<1300.) and evasion<=0. and not foe.move:
-  var direction=1. if delta.dot(foe.basis().x)>0. else -1.
-  var id=1
-  if pursued:
-   if distance<460. and player.speed>foe.speed+16.:id=5
-   elif player.pos.y<foe.pos.y-300.:id=4
-   elif player.pos.y>foe.pos.y+380.:id=3
-   elif distance<650.:id=2
-  if foe.begin(id,direction,clearance(foe))!="":foe.begin(1,direction,clearance(foe))
-  evasion=10.
- if foe.move:
-  tactic="规避 · "+Jet.MOVES[foe.move]
-  throttle=1.
-  brake=foe.move==5 and foe.speed>200.
- elif foe.speed<160.:
-  tactic="加速恢复"
-  desired.y=-distance*.32
-  throttle=1.4
- elif aspect<.25:
-  tactic="转向追击"
-  throttle=.87
- elif distance>1500.:
-  tactic="迎头接敌" if player.forward().dot(foe.forward())<-.5 else "追击"
-  throttle=1.28 if tactic=="追击" else .62
- else:
-  tactic="咬尾" if player.forward().dot(foe.forward())>.56 else "拦截"
-  throttle=clampf(.63+(player.speed-foe.speed)*.009+(distance-550.)*.0005,.24,1.2)
-  brake=distance<315. and foe.speed>player.speed
- # Break the merge laterally. Look ahead for rising ground before a dive.
- if distance<335. and player.forward().dot(foe.forward())<-.55:desired+=foe.basis().x*420.
- var ahead=foe.pos+foe.velocity()*2.3
- if minf(clearance(foe),ahead.y-floor_at(ahead))<340.:
-  if foe.move:foe.cancel()
-  desired.y=maxf(distance*.76,550.)
-  throttle=1.25
-  tactic="拉起"
- var heading=atan2(desired.x,-desired.z)
- var error=wrapf(heading-foe.yaw,-PI,PI)
- var angle=asin(clampf(desired.normalized().y,-1.,1.))
- var steering=clampf(error*1.8,-1.,1.)
- var nose=clampf((angle+1.9*(angle-foe.pitch))/1.16,-1.,1.)
- foe.step(dt,steering,nose,clampf(error*2.,-1.,1.),throttle,brake,clearance(foe))
-
 func can_lock(source,target):
  var rel=target.pos-source.pos
- return source.armed and source.missiles>0 and rel.length()>=340. and rel.length()<=RANGE and source.forward().dot(rel.normalized())>=CONE
+ return source.armed and source.missiles>0 and rel.length()>=340. and rel.length()<=RANGE and source.forward().dot(rel.normalized())>=CONE and target.forward().dot(rel.normalized())>.18
 
 func update_lock(source,target,dt):
- var was=source.lock_time>=LOCK
- source.lock_time=minf(LOCK,source.lock_time+dt) if can_lock(source,target) else 0.
- if source==player and not was and source.lock_time>=LOCK:sim.beep(820,.12,1260)
+ var position=tail if source==player else threat
+ var rate=1. if position.steady else .42
+ source.lock_time=minf(LOCK,source.lock_time+dt*rate) if can_lock(source,target) else 0.
+
+func update_position(dt):
+ tail.update(dt,player,foe,lead(player,foe))
+ threat.update(dt,foe,player,lead(foe,player))
 
 func request_missile():
- if player.missiles<=0:sim.show_note("导弹已用完 · 左键机炮",.8)
+ if player.missiles<=0:sim.show_note("导弹已用完 · 按右摇杆使用机炮" if sim.pc.active else "导弹已用完 · 左键机炮",.8)
  elif player.release>0. or player.cooldown>0.:sim.show_note("发射准备中",.6)
  elif player.lock_time<LOCK or not can_lock(player,foe):
-  sim.show_note("按 R 开启锁定" if not player.armed else "保持机头对准 · 340 至 3200 米",1.)
+  sim.show_note(("按 X 开启锁定" if sim.pc.active else "按 R 开启锁定") if not player.armed else "从侧后方对准 · 340 至 3200 米",1.)
  else:
   player.release=.23
   if sim.bay:sim.bay.requested=true
@@ -344,17 +314,21 @@ func tick(dt):
  if outcome!="":return
  update_lock(player,foe,dt)
  update_lock(foe,player,dt)
+ update_position(dt)
  if sim.bay:sim.bay.step(dt,player.missiles)
  if firing or sim.key(KEY_G)>0.:shoot(player,true)
- if foe.lock_time>=LOCK and foe.cooldown<=0. and foe.release==0. and sim.elapsed>4. and incoming==null:
-  foe.release=.4
+ if foe.lock_time>=LOCK and foe.cooldown<=0. and foe.release==0. and threat.streak>[3.8,1.65,.65][level] and incoming==null:
+  foe.release=[.78,.49,.29][level]
  release(player,foe,dt)
  release(foe,player,dt)
  var aim=lead(foe,player)-foe.pos
  gun_burst=fposmod(gun_burst+dt,1.75)
  var closing=foe.forward().dot(player.forward())<-.55
- if aim.length()<1170. and foe.forward().dot(aim.normalized())>.99932 and gun_burst<(.067 if closing else .48):shoot(foe,true)
+ var lined_up=not closing and aim.length()<1170. and foe.forward().dot(aim.normalized())>.99932
+ gun_time=gun_time+dt if lined_up else 0.
+ if gun_time>[1.35,.62,.21][level] and gun_burst<[.10,.23,.42][level]:shoot(foe,true)
  move_shots(dt)
+ coach.update(self)
  alarm-=dt
  if (incoming!=null or foe.lock_time>.34 and foe.cooldown<=0.) and alarm<=0.:
   alarm=.21 if incoming!=null else .52
@@ -373,7 +347,7 @@ func tick(dt):
   burst.locate(dead.pos,dead.basis(),1)
   burst.seek(0.,sim.camera)
   if sim.sound and DisplayServer.get_name()!="headless":sim.game.boom.play()
-  result_detail="机炮发射 %d 发   ·   余弹 %d 枚"%[320-player.rounds,player.missiles]
+  result_detail=LEVELS[level]+"   ·   最长咬尾 %.1f 秒"%tail.longest
 
 # A recording owns its readings even after the pilot starts another sortie.
 func readout():
@@ -381,6 +355,7 @@ func readout():
  for fx in sim.game.effects:
   sparks[fx.o.get_instance_id()]=Vector4(fx.o.position.x,fx.o.position.y,fx.o.position.z,fx.o.scale.x)
  return {"player":player.readout(),"foe":foe.readout(),"incoming":incoming,
+  "tail":tail.snapshot(),"threat":threat.snapshot(),"level":level,"hint":coach.hint,
   "sparks":sparks,"external":sim.jet.visible,"cockpit":sim.cockpit.visible,"pad":sim.pc.active}
 
 func chase_basis(dt):

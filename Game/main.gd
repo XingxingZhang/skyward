@@ -206,6 +206,7 @@ func save_options():
  opt.set_value("game","j16_ocean",j16_ocean)
  victory.store()
  opt.set_value("game","sound",sound)
+ dog.save_preferences(opt)
  pc.save()
 
 static func initial_quality(settings:ConfigFile,adapter:String,ram:int)->int:
@@ -616,6 +617,14 @@ func action(key):
   "quit":
    save_options()
    get_tree().quit()
+  "difficulty","rank0","rank1","rank2":
+   if state!="menu" or mode!=DOGFIGHT:return
+   dog.level=(dog.level+1)%3 if key=="difficulty" else int(key.right(1))
+   save_options()
+  "assist":
+   if state!="menu" or mode!=DOGFIGHT or dog.level==2:return
+   dog.assist=not dog.assist
+   save_options()
   "departure":
    if mode==DOGFIGHT:return
    runway_start=not runway_start
@@ -730,7 +739,8 @@ func _input(e):
     KEY_RIGHT:choose(selected+1)
     KEY_ENTER,KEY_KP_ENTER:launch()
     KEY_F10:action("settings")
-    KEY_T:action("departure")
+    KEY_T:action("difficulty" if mode==DOGFIGHT else "departure")
+    KEY_G:action("assist")
     KEY_I:action("bay")
     KEY_U:action("honors")
     KEY_O:action("blur")

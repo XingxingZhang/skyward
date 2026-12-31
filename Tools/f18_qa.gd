@@ -98,6 +98,7 @@ func run():
  s.hangar()
  s.mode=s.DOGFIGHT
  s.launch()
+ s.dog.player.yaw=.27
  step(145)
  check(s.dog.player.lock_time>=s.dog.LOCK,"dogfight lock")
  s.dog.request_missile()
