@@ -237,6 +237,13 @@ func runway_hud(s):
  txt("离地高度   %d m"%int(d.height) if airborne else "滑跑速度   %d km/h"%int(s.speed*3.6),center-218,y+40,15,white,0.,1)
  var end_color=Color("ff8568") if d.runway_left<440 and not airborne else muted
  txt("爬升辅助   %d %%"%int(progress*100) if airborne else "剩余跑道   %d m"%int(d.runway_left),center+218,y+40,15,end_color,1.,1)
+ if s.view==2:
+  var advice="W 加速   ·   ↓ 抬头   ·   S 刹车" if not sim.pc.active else "RT 加速   ·   下拉左摇杆抬头   ·   LT 刹车"
+  if airborne:advice="松开操纵，保持平稳爬升"
+  txt(advice,center,y+83,16,white,.5,1)
+  if not airborne and absf(s.pos.x)>15.:
+   txt("偏离中心线  ·  按 "+("A 向左" if s.pos.x>0 else "D 向右"),center,h*.29,21,Color("ff9966"),.5,1)
+  return
  var steps=["滑跑","抬头","爬升"]
  var step=2 if airborne else 1 if ready else 0
  for i in 3:
@@ -344,6 +351,17 @@ func flight(s=sim,cam=sim.camera):
   txt(s.stunt+"   /   慢动作  %.2f ×"%s.time_scale,c.x,by+1,17,amber,.5,1)
   draw_rect(Rect2(c.x-124,by+11,248*s.stunt_t,2),mint)
  if s.notice_time>0 and not s.stunt:txt(s.notice,c.x,h*.19,23,amber,.5,1)
+ if cockpit:
+  if s.elapsed<5. and sim.mode==0:
+   var controls="左摇杆  操纵     RT / LT  加减速     Y  视角" if sim.pc.active else "W S  变速     A D  转向     ↓ ↑  抬头 / 低头     C  视角"
+   panel(Rect2(c.x-221,129,442,35),Color("07152789"),Color.TRANSPARENT,7)
+   txt(controls,c.x,153,16,white,.5,1)
+  if not recorded_hud:
+   button("left","Z  左滚",Rect2(32,h-49,94,34),false,false,14)
+   button("right","X  右滚",Rect2(133,h-49,94,34),false,false,14)
+   button("cobra","B  眼镜蛇" if s.rest[0]<=0 else "冷却  %ds"%ceili(s.rest[0]),Rect2(w-255,h-49,108,34),false,false,14)
+   button("leaf","N  落叶飘" if s.rest[1]<=0 else "冷却  %ds"%ceili(s.rest[1]),Rect2(w-140,h-49,108,34),false,false,14)
+  return
  button("left","Z   左滚",Rect2(44,h-152,103,45))
  button("right","X   右滚",Rect2(156,h-152,103,45))
  for i in 2:
@@ -358,8 +376,8 @@ func flight(s=sim,cam=sim.camera):
  if sim.pc.active:
   hint="左摇杆  操纵     RT / LT  加减速     LB / RB  横滚     Y  视角"
   if sim.mode==2 and s.elapsed>6.:hint="X  锁定     A  发射     B  护盾     按右摇杆  机炮"
- if not s.stunt and (not cockpit or s.elapsed<5. and sim.mode==0):
-  var y=h-42 if not cockpit else 153
+ if not s.stunt:
+  var y=h-42
   panel(Rect2(c.x-316,y-24,632,35),Color("07152789"),Color.TRANSPARENT,7)
   txt(hint,c.x,y,16,white,.5,1)
  if s.roll:
@@ -832,6 +850,10 @@ func dogfight_ui(s,cam):
   panel(Rect2(c.x-218,y-26,436,52),Color("061429ed"),line)
   draw_rect(Rect2(c.x-206,y-10,4,20),tone)
   txt(lesson,c.x,y+7,19,white,.5,1)
+ if s.view==2 and (s.dog.cockpit if recorded_hud else s.cockpit.visible):
+  if p.move:txt(p.MOVES[p.move]+"    %d %%"%int(p.progress*100),c.x,h*.56,18,mint,.5,1)
+  txt("过载   %.1f G"%p.load_g,60,270,17,amber if p.load_g>7. else white,0,1)
+  return
  var center=Vector2(132,h-150)
  draw_circle(center,82,Color("061725cd"))
  for r in [40,80]:draw_arc(center,r,0.,TAU,80,line,1.5,true)
