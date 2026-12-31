@@ -20,7 +20,14 @@ void sky(){
  vec3 d=EYEDIR;
  vec2 uv=vec2(atan(d.z,d.x)/6.283185+.5+offset,acos(clamp(d.y,-1.,1.))/3.14159);
  // RGBE panoramas are stored as a log-encoded texture to retain highlight detail.
- vec3 radiance=(exp2(6.*texture(pano,uv+vec2(motion,0.)).rgb)-1.)*.125;
+ // Longitude wraps at -X. Implicit gradients there select the coarsest
+ // mip for a 2x2 pixel quad, drawing a dotted line through the clouds.
+ vec2 dx=dFdx(uv);
+ vec2 dy=dFdy(uv);
+ dx.x-=round(dx.x);
+ dy.x-=round(dy.x);
+ vec3 encoded=textureGrad(pano,uv+vec2(motion,0.),dx,dy).rgb;
+ vec3 radiance=(exp2(6.*encoded)-1.)*.125;
  vec3 col=radiance/(radiance+mix(vec3(.38,.37,.31),vec3(.60,.67,.79),twilight));
  col*=mix(vec3(1.02,1.05,1.18),vec3(1.2,1.04,.92),twilight);
  col=mix(col,vec3(dot(col,vec3(.25,.61,.14))),.73*storm);
