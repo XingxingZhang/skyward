@@ -107,8 +107,8 @@ jobs:
           setup="dist/Skyward-Setup-$GITHUB_REF_NAME.exe"
           test -s "$setup"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "凌空 SKYWARD II $GITHUB_REF_NAME · Windows" \
-            --notes "机库第 6 架 F-18 以双座 F/A-18F 超级大黄蜂为原型，用 Blender 重建机身、座舱、进气口和双垂尾，并校准双发尾焰和翼尖航迹。第 3 架歼-16 新增专属涂装「远海蓝」，无需解锁，从原厂涂装点击一次涂装按钮或按手柄 X 即可选用。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
+            --title "凌空 SKYWARD II $GITHUB_REF_NAME · 狗斗升级与沉浸式驾驶舱" \
+            --notes "狗斗新增新手、中级和高手三档难度、可选转向辅助、咬尾计时和导弹锁定音。加入翼尖凝结尾迹、高过载镜头反馈和呼吸声。重制立体座舱和三块动态仪表，飞行员双手随操纵杆、油门、机炮扳机和导弹按钮联动，完整回放同步还原。歼-16、歼-35A 换用自然灰原厂涂装，修复天空虚线。狗斗按 V 切换视角，其他模式按 3 进入座舱。Skyward-Steam-x64.zip 为独立存档的 Steam 离线测试包，尚未上架 Steam。推荐下载 Skyward-Setup-$GITHUB_REF_NAME.exe，自动选择 x64 或 ARM64。也可下载对应系统的免安装 ZIP，完整解压后运行 Skyward-II.exe。更新时保留本机存档。面向 64 位 Windows 10/11，Windows 10 尚未实机验证。此版本未进行代码签名。" \
             "$setup" dist/Skyward-Windows-x64.zip dist/Skyward-Windows-ARM64.zip dist/Skyward-Steam-x64.zip
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" > release.json
           jq -e '.draft == false and (.assets | length == 4)' release.json

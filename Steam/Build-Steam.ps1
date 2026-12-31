@@ -24,7 +24,7 @@ function Invoke-SkywardGodot([string]$Name,[string[]]$Options){
 }
 Invoke-SkywardGodot 'import' @('--import')
 if(!$SkipTests){
-    foreach($test in 'steam_qa','qa','scenery_qa','runway_qa','reel_qa','pov_qa','home_qa','bay_qa','duel_qa','f18_qa','j16_ocean_qa','f14_qa','raptor_lightning_qa'){
+    foreach($test in 'steam_qa','qa','scenery_qa','runway_qa','reel_qa','pov_qa','home_qa','bay_qa','duel_qa','dogfight_qa','missile_tone_qa','pursuit_qa','flight_deck_qa','hotas_qa','f18_qa','j16_ocean_qa','f14_qa','raptor_lightning_qa'){
         $opts=@('--script',"$PWD/Tools/$test.gd",'--','--test','--steam-qa')
         if($test -eq 'f14_qa'){$opts+='--f14-preview'}
         if($test -eq 'raptor_lightning_qa'){$opts+='--f35-preview'}
