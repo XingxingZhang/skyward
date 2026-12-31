@@ -15,7 +15,11 @@ var tail
 var threat
 var coach
 var ai
+var focus=0.
+var signal_player
+var missile_tone
 var gun_time=0.
+var effects
 var sim
 var player
 var foe
@@ -41,7 +45,13 @@ var result_detail=""
 
 func setup(p):
  sim=p
+ effects=preload("res://dogfight_effects.gd").new()
+ sim.add_child(effects)
  load_preferences(p.opt)
+ signal_player=AudioStreamPlayer.new()
+ add_child(signal_player)
+ missile_tone=preload("res://missile_tone.gd").new()
+ add_child(missile_tone)
  report=AudioStreamPlayer3D.new()
  report.stream=p.shot_sounds[1]
  report.unit_size=230.
@@ -68,6 +78,7 @@ func start():
  coach=Coach.new()
  ai=Pilot.new()
  ai.spawn(level,foe,player.pos)
+ focus=0.
  gun_time=0.
  if not burst:burst=sim.game.Burst.new().make(self,sim.vapor.smoke_tex)
  tactic="迎头接敌"
@@ -91,11 +102,14 @@ func clear():
   rival.queue_free()
   rival=null
  if burst:burst.hide()
+ effects.hide()
  incoming=null
  if report:report.stop()
+ if signal_player:signal_player.stop()
  capture(false)
 
 func capture(active):
+ if not active:missile_tone.silence()
  mouse=Vector2.ZERO
  firing=false
  if DisplayServer.get_name()!="headless" and not sim.pc.testing:
@@ -202,8 +216,12 @@ func update_lock(source,target,dt):
  source.lock_time=minf(LOCK,source.lock_time+dt*rate) if can_lock(source,target) else 0.
 
 func update_position(dt):
+ var held=tail.steady
  tail.update(dt,player,foe,lead(player,foe))
  threat.update(dt,foe,player,lead(foe,player))
+ if held!=tail.steady and sim.sound and DisplayServer.get_name()!="headless":
+  signal_player.stream=sim.tone(480.,.28,990.) if tail.steady else sim.tone(510.,.23,240.)
+  signal_player.play()
 
 func request_missile():
  if player.missiles<=0:sim.show_note("导弹已用完 · 按右摇杆使用机炮" if sim.pc.active else "导弹已用完 · 左键机炮",.8)
@@ -371,15 +389,32 @@ func camera(dt):
  var dest=player.basis().z if rear else (foe.pos-player.pos).normalized()
  if dest.length_squared()<.5:dest=player.forward()
  if follow or tracking>.001:
-  if tracking==0.:track_basis=cam.basis
+  if tracking==0.:track_basis=cam.basis.orthonormalized()
   var up=Vector3.RIGHT if absf(dest.y)>.985 else Vector3.UP
   var target=Basis.looking_at(dest,up)
-  track_basis=track_basis.slerp(target,1.-exp(-dt*14.))
+  track_basis=track_basis.slerp(target.orthonormalized(),1.-exp(-dt*14.)).orthonormalized()
   tracking=move_toward(tracking,1. if follow else 0.,dt*5.)
   var mix_amount=smoothstep(0.,1.,tracking)
-  cam.basis=cam.basis.slerp(track_basis,mix_amount)
+  cam.basis=cam.basis.orthonormalized().slerp(track_basis,mix_amount).orthonormalized()
   cam.position=cam.position.lerp(player.pos+cam.basis.z*32.+cam.basis.y*5.,mix_amount)
   cam.position.y=maxf(cam.position.y,floor_at(cam.position)+2.)
   sim.cockpit.visible=sim.view==2 and tracking==0.
   sim.jet.visible=cam.position.distance_to(player.pos)>15.
- cam.fov*=zoom
+ # Only bias the chase camera. The bore stays tied to the jet.
+ var rel=foe.pos-player.pos
+ var line=rel.normalized()
+ var centered=smoothstep(.46,.92,line.dot(player.forward()))*(1.-smoothstep(1100.,2400.,rel.length()))
+ if sim.look.length()>.07 or player.move in [2,3,4] or follow:centered=0.
+ focus=lerpf(focus,centered,1.-exp(-dt*4.))
+ if sim.view in [0,1] and tracking==0.:
+  var local=cam.basis.inverse()*line
+  cam.rotate_object_local(Vector3.UP,-clampf(local.x,-.6,.6)*focus*.39)
+  cam.rotate_object_local(Vector3.RIGHT,clampf(local.y-.14,-.45,.45)*focus*.31)
+  cam.fov-=focus*7.
+ var shake=smoothstep(5.5,9.,player.load_g)
+ if shake>0. and sim.view in [0,1,2,3]:
+  cam.rotate_object_local(Vector3.RIGHT,.0017*shake*sin(sim.elapsed*53.))
+  cam.rotate_object_local(Vector3.BACK,.0026*shake*sin(sim.elapsed*37.))
+ cam.fov=clampf(cam.fov*zoom,28.,108.)
+ var frames=sim.reel.recent
+ effects.trace(sim,frames,frames.size()-1,sim.elapsed,sim.jet,rival,cam.position,sim.jet.visible)

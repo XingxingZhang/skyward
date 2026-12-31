@@ -151,6 +151,7 @@ func run():
  check(d.foe.move==1 or d.ai.counter>0.,"expert follow-up")
  await snap("expert")
  s.hangar()
+ check(not d.effects.visible,"trails cleared")
  print("Pursuit QA ",failures)
  s.queue_free()
  await process_frame

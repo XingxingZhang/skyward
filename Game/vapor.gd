@@ -1,5 +1,6 @@
 extends Node3D
 const P=preload("res://parts.gd")
+const TIPS=[Vector2(6.85,7.25),Vector2(6.82,4.64),Vector2(7.63,5.98),Vector2(6.654,3.785),Vector2(9.817,3.106),Vector2(6.58,3.89),Vector2(5.501,2.57),Vector2(7.37,3.02),Vector2(9.26,3.79)]
 var ribbon=ImmediateMesh.new()
 var trail
 var trails=[]
@@ -78,8 +79,7 @@ func update(p,dt,recorded=null):
  prev=name_fx
  show()
  var s=p.slow if p.stunt else sin(PI*p.spin_time)
- var tips=[Vector2(6.85,7.25),Vector2(6.82,4.64),Vector2(7.63,5.98),Vector2(6.654,3.785),Vector2(9.817,3.106),Vector2(6.58,3.89),Vector2(5.501,2.57),Vector2(7.37,3.02),Vector2(9.26,3.79)]
- var center=tips[p.selected]
+ var center=TIPS[p.selected]
  ribbon.clear_surfaces()
  for i in 2:
   var sign2=i*2-1

@@ -536,7 +536,9 @@ func leave():
  sim.vapor.visible=backup.vapor
  sim.victory.visible=backup.victory
  sim.game.show()
- if sim.mode==sim.DOGFIGHT:sim.dog.show()
+ if sim.mode==sim.DOGFIGHT:
+  sim.dog.show()
+  sim.dog.effects.hide()
  sim.dialog=backup.result
  sim.world.clock=backup.clock
  sim.world.lightning=backup.lightning
@@ -798,6 +800,8 @@ func show_frame():
   cam.near=.23
   if full:follow_shot(axis,p)
   else:camera_shot(axis,p)
+ if sim.mode==sim.DOGFIGHT:
+  sim.dog.effects.trace(sim,frames,frame_cursor,lerpf(a.time,b.time,u),lead,fleet[0],cam.position,lead.visible)
  lines.clear_surfaces()
  for o in glints:o.hide()
  lines.surface_begin(Mesh.PRIMITIVE_TRIANGLES)

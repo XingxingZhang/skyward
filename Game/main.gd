@@ -828,6 +828,8 @@ func suspend_window(minimized):
   RenderingServer.render_loop_enabled=false
   Engine.max_fps=15 if saved_frame_cap==0 else mini(15,saved_frame_cap)
   voice.volume_db=-80.
+  dog.effects.mix(false,null,false,0.)
+  dog.missile_tone.silence()
   departure.wheel_sound.volume_db=-80.
  else:
   RenderingServer.render_loop_enabled=saved_render_loop
@@ -1093,6 +1095,15 @@ func _process(delta):
  elif victory.active:
   mix.y-=11. if not victory.summary else 6.
   victory.audio()
+ var dog_audio=mode==DOGFIGHT and audible and (not reel.active or reel.original_view)
+ var recorded=dog_audio and reel.active and reel.hud.has("dog")
+ var duel=reel.hud.dog if recorded else dog
+ dog.effects.mix(dog_audio,duel.player,reel.hud.view==2 if recorded else view==2,dt)
+ var warning=dog_audio and (duel.incoming!=null or (duel.foe.lock_time>.34 and duel.foe.cooldown<=0.))
+ dog.missile_tone.sync_cue(dog_audio,duel.player,duel.foe,dog.LOCK,warning)
+ if not dog_audio:
+  dog.signal_player.stop()
+  dog.report.stop()
  game.boom.stream_paused=dialog!="" or reel.active
  voice.pitch_scale=mix.x
  voice.volume_db=lerpf(voice.volume_db,mix.y if audible else -80.,1. if reel.full else 1.-exp(-8.*dt))
